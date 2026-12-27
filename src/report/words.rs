@@ -101,7 +101,8 @@ pub fn reason_text(reason: &Reason) -> String {
         Reason::BodyChanged => "the body changed after signing".into(),
         Reason::BodyMissing => "the file has no body to compare".into(),
         Reason::BodyCut => "a part of the signed body is missing".into(),
-        Reason::NoKey => "there is no key in DNS".into(),
+        Reason::NoKey(None) => "there is no key in DNS".into(),
+        Reason::NoKey(Some(alias)) => format!("DNS points to {alias}, which has no key"),
         Reason::SeveralKeys(records) => {
             format!("DNS has {} records where one key belongs", records.len())
         }
@@ -322,7 +323,7 @@ fn signature_steps(checked: &dkim::Checked, known_change: bool) -> Vec<String> {
             ]
         }
         Some(
-            Reason::NoKey
+            Reason::NoKey(_)
             | Reason::Unusable(_)
             | Reason::WrongKey
             | Reason::KeyOrFields
@@ -399,6 +400,7 @@ pub fn note_text(note: &Note) -> String {
         Note::NoArrival => {
             "The message does not show when it arrived. It was checked as if that was now.".into()
         }
+        Note::Recorded => "The DNS answers come from a file. DNS itself was not asked.".into(),
         Note::NotTheWholeStory => {
             "Mail that passes can still be seen as spam, for its content or the reputation of its server.".into()
         }
@@ -435,3 +437,6 @@ pub fn note_text(note: &Note) -> String {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

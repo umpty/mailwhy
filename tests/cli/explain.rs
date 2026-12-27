@@ -118,6 +118,10 @@ fn signature_cases() -> Vec<(&'static str, Case)> {
         ),
         ("key_in_quotes", with(&quoted)),
         ("key_cut_off", with(&key[..255])),
+        (
+            "key_alias_without_a_key",
+            with("!nodata\ns1._domainkey.shop.example CNAME s1.provider.example."),
+        ),
         ("key_withdrawn", with("v=DKIM1; p=")),
         ("key_of_another", with(&other)),
         ("two_keys", signed().record(KEY, &[&other, &key])),
@@ -312,6 +316,15 @@ fn says_when_the_message_is_old() {
     let case =
         Case::new("own.eml").message("Mon, 01 Dec 2025 10:00:05", "Sat, 01 Nov 2025 10:00:05");
     assert!(text::render(&case.report()).contains("arrived 30 days ago"));
+}
+
+/// One of the signatures that were not checked could be the right one.
+#[test]
+fn does_not_call_a_message_unproven_after_a_limit() {
+    let many = format!("{}From: ", "DKIM-Signature: v=1\n".repeat(21));
+    let report = unknown_server().message("From: ", &many).report();
+    assert_eq!(report.verdict, Verdict::Unknown);
+    assert!(text::render(&report).contains("1 more DKIM signatures were not checked"));
 }
 
 #[test]

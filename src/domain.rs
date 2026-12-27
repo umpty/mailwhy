@@ -98,6 +98,9 @@ impl Records {
                 about.extend(cost_lines(cost));
             }
         }
+        if about.is_empty() {
+            about.push("there is no record".to_owned());
+        }
         lines.add(
             "SPF",
             &result(self.spf_word(), about.first().map_or("", String::as_str)),
@@ -115,6 +118,9 @@ impl Records {
         if let Some(found) = &self.dmarc.found {
             about.push(policy_text(found));
             about.push(found.record.text.clone());
+        }
+        if about.is_empty() {
+            about.push("no record applies".to_owned());
         }
         lines.add(
             "DMARC",

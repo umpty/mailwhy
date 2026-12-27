@@ -75,6 +75,7 @@ impl Case {
         let options = Options {
             given: Given::default(),
             reveal: false,
+            recorded: false,
             now: "2025-12-02T10:00:00Z".parse::<Timestamp>().expect("a time"),
         };
         let message = Message::parse(message).ok()?;

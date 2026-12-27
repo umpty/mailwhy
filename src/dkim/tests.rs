@@ -153,7 +153,12 @@ fn looks_at_the_key() {
     let found = |record: &str| run_with(&signed, record).reason;
     let unusable = |unusable| Some(Reason::Unusable(unusable));
     assert_eq!(found(&key), None);
-    assert_eq!(found("!nxdomain"), Some(Reason::NoKey));
+    assert_eq!(found("!nxdomain"), Some(Reason::NoKey(None)));
+    let alias = "!nodata\ns._domainkey.a.example CNAME s.provider.example.";
+    assert_eq!(
+        found(alias),
+        Some(Reason::NoKey(Some("s.provider.example".into())))
+    );
     assert_eq!(found("!timeout"), Some(Reason::Dns(Failure::Silence)));
     assert_eq!(run_with(&signed, "!timeout").outcome, Outcome::Unknown);
     assert_eq!(found("v=DKIM1; k=ed25519; p="), unusable(Unusable::Revoked));

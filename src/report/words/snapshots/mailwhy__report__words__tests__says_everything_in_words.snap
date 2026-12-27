@@ -1,0 +1,82 @@
+---
+source: src/report/words/tests.rs
+expression: "lines.join(\"\\n\")"
+---
+reasons
+the signature is wrong at text
+rsa-sha1 is not accepted any more
+the signature does not cover From
+the signature names two different domains
+the signature expired
+the signature expired on 1970-01-01 00:00 UTC
+the body changed after signing
+the file has no body to compare
+a part of the signed body is missing
+there is no key in DNS
+DNS points to s.provider.example, which has no key
+DNS has 2 records where one key belongs
+the key in DNS does not allow this use (s=)
+the key in DNS is of another type than the signature
+the key has 512 bits, and 1024 is the least
+the key has 16384 bits, too many to check here
+the key in DNS is not the one that signed
+a signed header field changed after signing
+the key in DNS is not the one that signed, or a signed header field changed
+the key could not be looked up: no name server answered
+the key was withdrawn (p= is empty)
+the record in DNS has no key (p=)
+the record in DNS has a mistake in text
+the record in DNS does not start with v=DKIM1
+the key in DNS has an unknown type, text
+the key in DNS is damaged
+the key in DNS is cut off after 1 of 2 bytes
+the record in DNS holds no key of its type
+
+problems of the record
+there are 2 SPF records, and only one is allowed
+the record has a mistake in x:y
+the record needs more than 10 DNS lookups
+the record names more than 2 hosts that do not exist
+b.example has more than 10 mail servers
+the record refers to b.example, which has no SPF record
+the record asks for the address before the @. Allow that with --reveal-sender
+the name server failed (ServFail)
+
+problems of another record
+c.example has 2 SPF records, and only one is allowed
+the record of c.example has a mistake in x:y
+the record needs more than 10 DNS lookups
+the record names more than 2 hosts that do not exist
+b.example has more than 10 mail servers
+the record of c.example refers to b.example, which has no SPF record
+the record of c.example asks for the address before the @. Allow that with --reveal-sender
+c.example: the name server failed (ServFail)
+
+notes
+The message arrived 9 days ago, and DNS was asked now. It may have changed since.
+The message does not show when it arrived. It was checked as if that was now.
+The DNS answers come from a file. DNS itself was not asked.
+Mail that passes can still be seen as spam, for its content or the reputation of its server.
+3 more DKIM signatures were not checked.
+It also has DKIM2 signatures, which were not checked.
+The receiver found spf=fail, and this check pass: DNS or the file changed since.
+Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC pass.
+The signature of a.example names a length (l=) and leaves 0 bytes open. Some receivers refuse that.
+The key of a.example is marked as a test (t=y), so some receivers ignore it.
+192.0.2.1 has no host name in DNS, and Gmail and others ask for one.
+192.0.2.1 is called a.example, which does not lead back to it. Gmail and others ask for that.
+The host name of 192.0.2.1 could not be looked up.
+Authentication-Results of other servers were not used, because anybody can write them.
+a.example has several DMARC records, which count as none. Keep one.
+The DMARC record of a.example has no policy (p=) that can be used.
+
+missing
+the message does not show which server handed it over. Give --client
+the message has no Return-Path. Give --sender
+the envelope sender is empty, and the client gave no name. Give --helo
+
+seals
+the seals do not form a chain
+seal 2 says that the chain was broken before it
+signature 2: the body changed after signing
+seal 1: the key in DNS is not the one that signed

@@ -13,7 +13,7 @@ const EDWARDS_LENGTH: usize = 32;
 /// the signature is checked with it.
 pub(super) fn drafts(checked: &Checked, dns: &dyn Dns) -> Vec<Draft> {
     match &checked.reason {
-        Some(Reason::NoKey) => misplaced(checked, dns),
+        Some(Reason::NoKey(None)) => misplaced(checked, dns),
         Some(Reason::SeveralKeys(records)) => {
             let whole = records.iter().map(Draft::new);
             whole

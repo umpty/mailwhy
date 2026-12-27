@@ -1,9 +1,12 @@
 #![forbid(unsafe_code)]
 
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser};
@@ -73,6 +76,7 @@ fn run(arguments: &Arguments) -> Result<u8> {
 }
 
 fn answer(arguments: &Arguments, message: Option<&Message>, dns: &dyn Dns) -> Result<u8> {
+    let waiting = Waiting::start();
     let (verdict, text) = if let Some(message) = message {
         let options = Options {
             given: Given {
@@ -81,6 +85,7 @@ fn answer(arguments: &Arguments, message: Option<&Message>, dns: &dyn Dns) -> Re
                 sender: arguments.sender.clone(),
             },
             reveal: arguments.reveal_sender,
+            recorded: arguments.dns.is_some(),
             now: Timestamp::now(),
         };
         let report = report::report(message, &options, dns);
@@ -99,6 +104,7 @@ fn answer(arguments: &Arguments, message: Option<&Message>, dns: &dyn Dns) -> Re
         };
         (records.verdict(), text)
     };
+    drop(waiting);
     print(text.as_bytes())?;
     Ok(match verdict {
         Verdict::Pass => 0,
@@ -129,5 +135,34 @@ fn print(text: &[u8]) -> io::Result<()> {
     match out.write_all(text).and_then(|()| out.flush()) {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         result => result,
+    }
+}
+
+/// Says after a second that the program is waiting, when a person is looking.
+struct Waiting(Option<(Sender<()>, JoinHandle<()>)>);
+
+impl Waiting {
+    fn start() -> Self {
+        if !io::stderr().is_terminal() {
+            return Self(None);
+        }
+        let (done, finished) = mpsc::channel();
+        let shown = thread::spawn(move || {
+            if finished.recv_timeout(Duration::from_secs(1)) == Err(RecvTimeoutError::Timeout) {
+                _ = write!(io::stderr(), "waiting for the name servers");
+                _ = finished.recv();
+                _ = write!(io::stderr(), "\r\x1b[K");
+            }
+        });
+        Self(Some((done, shown)))
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if let Some((done, shown)) = self.0.take() {
+            drop(done);
+            _ = shown.join();
+        }
     }
 }

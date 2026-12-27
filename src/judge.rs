@@ -72,6 +72,8 @@ pub struct Judged {
     pub arc: arc::Checked,
     /// Nothing when there is not exactly one author.
     pub dmarc: Option<dmarc::Checked>,
+    /// A check that could not be made may still have proven the author.
+    pub open: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,22 +99,23 @@ pub fn judge(case: &Case<'_>, dns: &dyn Dns) -> Judged {
     let spf = check_spf(case, dns);
     let dkim = dkim::check(&case.hashed, case.at, dns);
     let arc = arc::check(&case.hashed, case.at, dns);
-    let dmarc = match &case.author {
-        Author::One(author) => {
-            let mut dmarc = dmarc::check(author, &proven(&spf, &dkim), Rules::Walk, dns);
-            if dmarc.outcome == dmarc::Outcome::Fail && is_open(author, &spf, &dkim, dns) {
-                dmarc.outcome = dmarc::Outcome::Unknown;
-            }
-            Some(dmarc)
-        }
-        _ => None,
-    };
-    Judged {
+    let mut judged = Judged {
         spf,
         dkim,
         arc,
-        dmarc,
+        dmarc: None,
+        open: false,
+    };
+    if let Author::One(author) = &case.author {
+        let mut dmarc = dmarc::check(author, &proven(&judged.spf, &judged.dkim), Rules::Walk, dns);
+        let skipped = case.hashed.message.all("DKIM-Signature").count() > judged.dkim.len();
+        judged.open = skipped || is_open(author, &judged.spf, &judged.dkim, dns);
+        if dmarc.outcome == dmarc::Outcome::Fail && judged.open {
+            dmarc.outcome = dmarc::Outcome::Unknown;
+        }
+        judged.dmarc = Some(dmarc);
     }
+    judged
 }
 
 /// Whether a check that could not be made may still have proven the author.
@@ -184,15 +187,14 @@ pub fn would_count(author: &str, by: By, domain: &str, dns: &dyn Dns) -> bool {
 }
 
 impl Judged {
-    pub fn verdict(&self, dns: &dyn Dns, author: &Author) -> Verdict {
-        let (Some(dmarc), Author::One(author)) = (&self.dmarc, author) else {
+    pub fn verdict(&self) -> Verdict {
+        let Some(dmarc) = &self.dmarc else {
             return Verdict::Fail;
         };
-        let open = || is_open(author, &self.spf, &self.dkim, dns);
         match dmarc.outcome {
             dmarc::Outcome::Unknown => Verdict::Unknown,
             _ if !dmarc.aligned.is_empty() => Verdict::Pass,
-            dmarc::Outcome::None if dmarc.failure.is_some() || open() => Verdict::Unknown,
+            dmarc::Outcome::None if dmarc.failure.is_some() || self.open => Verdict::Unknown,
             _ => Verdict::Fail,
         }
     }
