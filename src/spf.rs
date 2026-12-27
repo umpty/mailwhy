@@ -498,7 +498,12 @@ impl Count<'_> {
         {
             let before = self.lookups;
             self.follow(target, domain);
-            seen("redirect".to_owned(), self.lookups - before);
+            let start = "redirect=";
+            let term = text.split(' ').find(|term| {
+                term.get(..start.len())
+                    .is_some_and(|found| found.eq_ignore_ascii_case(start))
+            });
+            seen(term.unwrap_or(start).to_owned(), self.lookups - before);
         }
     }
 

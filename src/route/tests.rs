@@ -104,3 +104,99 @@ fn the_user_knows_better() {
     assert_eq!(route.border.host, None);
     assert!(route.border.given && route.envelope == Some(Envelope::Empty));
 }
+
+/// Heads in the form of large receivers, with made-up names and addresses.
+#[test]
+fn reads_the_heads_of_known_receivers() {
+    let client = "192.0.2.10";
+    let google = "Delivered-To: you@receiver.example
+Received: by 2002:a05:7010:1::1 with SMTP id a1csp1;
+        Mon, 1 Dec 2025 02:00:06 -0800 (PST)
+X-Received: by 2002:a05:600c:1::1 with SMTP id a1mr1;
+        Mon, 01 Dec 2025 02:00:05 -0800 (PST)
+ARC-Authentication-Results: i=1; mx.google.com; spf=pass
+Return-Path: <bounce@shop.example>
+Received: from mail.shop.example (mail.shop.example. [192.0.2.10])
+        by mx.google.com with ESMTPS id a1si1.1.2025.12.01.02.00.05
+        for <you@receiver.example>
+        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);
+        Mon, 01 Dec 2025 02:00:05 -0800 (PST)
+Received-SPF: pass (google.com: domain of bounce@shop.example designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10;
+Authentication-Results: mx.google.com;
+       spf=pass (google.com: domain of bounce@shop.example designates 192.0.2.10 as permitted sender) smtp.mailfrom=bounce@shop.example;
+       dmarc=fail (p=NONE sp=NONE dis=NONE) header.from=shop.example
+Received: from [198.51.100.9] (forged.example [198.51.100.9]) by mail.shop.example with ESMTPSA";
+    let microsoft = "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by
+ VI1PR01.eurprd01.prod.outlook.com with HTTPS; Mon, 1 Dec 2025 10:00:09 +0000
+Received: from DB1PEPF01.eurprd01.prod.outlook.com (2603:10a6:10:1:cafe::1d) by
+ AM0PR01.outlook.office365.com (2603:10a6:208::1) with Microsoft SMTP Server
+ (version=TLS1_2, cipher=TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384) id 15.20.1.1 via Frontend
+ Transport; Mon, 1 Dec 2025 10:00:07 +0000
+Authentication-Results: spf=pass (sender IP is 192.0.2.10)
+ smtp.mailfrom=shop.example; dkim=none (message not signed)
+ header.d=none;dmarc=fail action=none header.from=shop.example;compauth=pass
+ reason=100
+Received-SPF: Pass (protection.outlook.com: domain of shop.example designates
+ 192.0.2.10 as permitted sender) receiver=protection.outlook.com;
+ client-ip=192.0.2.10; helo=mail.shop.example; pr=C
+Received: from mail.shop.example (192.0.2.10) by
+ DB1PEPF01.mail.protection.outlook.com (10.167.242.42) with Microsoft SMTP
+ Server (version=TLS1_3, cipher=TLS_AES_256_GCM_SHA384) id 15.20.1.1 via Frontend Transport; Mon, 1 Dec 2025
+ 10:00:05 +0000
+Return-Path: bounce@shop.example";
+    let yahoo = "X-Originating-Ip: [192.0.2.10]
+Received-SPF: pass (domain of shop.example designates 192.0.2.10 as permitted sender)
+Authentication-Results: atlas-production.v2-mail-prod1-gq1.omega.yahoo.com;
+ dkim=unknown; spf=pass smtp.mailfrom=shop.example; dmarc=fail(p=NONE) header.from=shop.example;
+X-Apparently-To: you@receiver.example; Mon, 1 Dec 2025 10:00:06 +0000
+Return-Path: <bounce@shop.example>
+Received: from 192.0.2.10 (EHLO mail.shop.example)
+ by 10.197.33.12 with SMTPs
+ (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256); Mon, 01 Dec 2025 10:00:05 +0000";
+    let filtered = "Return-Path: <bounce@shop.example>
+Received: from in.receiver.example ([10.202.2.41]) by store1.internal (Cyrus 3.12) with LMTPA;
+ Mon, 01 Dec 2025 10:00:07 +0000
+Received: from in.receiver.example (localhost [127.0.0.1]) by in.receiver.example (Postfix) with ESMTP id 1;
+ Mon, 1 Dec 2025 10:00:06 +0000 (UTC)
+Authentication-Results: in.receiver.example; dkim=none; spf=pass smtp.mailfrom=bounce@shop.example; dmarc=fail
+Received-SPF: pass (shop.example: 192.0.2.10 is authorized) receiver=in.receiver.example; client-ip=192.0.2.10
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) (using TLSv1.3 with cipher X (256/256 bits))
+ (No client certificate requested) by in.receiver.example (Postfix) with ESMTPS id 2
+ for <you@receiver.example>; Mon, 1 Dec 2025 10:00:05 +0000 (UTC)";
+    for (receiver, head) in [
+        ("google", google),
+        ("microsoft", microsoft),
+        ("yahoo", yahoo),
+        ("postfix", filtered),
+    ] {
+        let route = route(head);
+        assert_eq!(
+            route
+                .border
+                .client
+                .map(|found| found.to_string())
+                .as_deref(),
+            Some(client),
+            "{receiver}"
+        );
+        assert_eq!(
+            route.border.helo.as_deref(),
+            Some("mail.shop.example"),
+            "{receiver}"
+        );
+        assert_eq!(
+            route.border.arrived.unwrap().to_string(),
+            "2025-12-01T10:00:05Z",
+            "{receiver}"
+        );
+        let claims = route.claims.expect(receiver).results;
+        assert!(
+            claims.contains(&("dmarc", "fail".to_owned())),
+            "{receiver}: {claims:?}"
+        );
+        assert!(
+            matches!(route.envelope, Some(Envelope::Address(sender)) if sender.domain == "shop.example"),
+            "{receiver}"
+        );
+    }
+}

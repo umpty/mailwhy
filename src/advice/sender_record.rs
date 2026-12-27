@@ -152,7 +152,7 @@ fn with(record: &str, term: &str) -> Vec<String> {
 /// from what they refuse.
 fn merged(records: &[String]) -> Option<String> {
     let mut terms: Vec<String> = Vec::new();
-    let mut end: Option<Qualifier> = None;
+    let mut mildest = Qualifier::Fail;
     for text in records {
         let record = Record::parse(text).ok()?;
         if records.iter().all(|other| other == text) {
@@ -161,19 +161,12 @@ fn merged(records: &[String]) -> Option<String> {
         if record.redirect.is_some() {
             return None;
         }
+        // A record that does not say how it ends has no opinion about the rest.
+        let mut end = Qualifier::Neutral;
         for directive in record.directives {
             match (directive.mechanism, directive.qualifier) {
-                (Mechanism::All, Qualifier::Pass) => return None,
                 (Mechanism::All, qualifier) => {
-                    end = Some(match (end, qualifier) {
-                        (Some(Qualifier::Neutral), _) | (_, Qualifier::Neutral) => {
-                            Qualifier::Neutral
-                        }
-                        (Some(Qualifier::SoftFail), _) | (_, Qualifier::SoftFail) => {
-                            Qualifier::SoftFail
-                        }
-                        _ => Qualifier::Fail,
-                    });
+                    end = qualifier;
                     break;
                 }
                 (_, Qualifier::Pass) if !terms.contains(&directive.text) => {
@@ -183,11 +176,17 @@ fn merged(records: &[String]) -> Option<String> {
                 _ => return None,
             }
         }
+        mildest = match (mildest, end) {
+            (_, Qualifier::Pass) => return None,
+            (Qualifier::Neutral, _) | (_, Qualifier::Neutral) => Qualifier::Neutral,
+            (Qualifier::SoftFail, _) | (_, Qualifier::SoftFail) => Qualifier::SoftFail,
+            _ => Qualifier::Fail,
+        };
     }
-    let end = match end {
-        Some(Qualifier::Fail) => "-all",
-        Some(Qualifier::Neutral) => "?all",
-        _ => "~all",
+    let end = match mildest {
+        Qualifier::Fail => "-all",
+        Qualifier::SoftFail => "~all",
+        _ => "?all",
     };
     Some(format!("v=spf1 {} {end}", terms.join(" ")))
 }
@@ -313,3 +312,6 @@ fn network(address: IpAddr, size: &str) -> String {
         IpAddr::V6(address) => format!("ip6:{address}{size}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

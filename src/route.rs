@@ -152,6 +152,21 @@ fn border(message: &Message, hops: &[(usize, Hop)]) -> Option<usize> {
     }
 }
 
+/// Providers that receive mail under several domains of their own.
+const TOGETHER: [&[&str]; 3] = [
+    &["outlook.com", "office365.com", "microsoft.com"],
+    &["google.com", "gmail.com", "googlemail.com"],
+    &["yahoo.com", "yahoodns.net", "aol.com"],
+];
+
+fn same_receiver(one: &str, other: &str) -> bool {
+    let (one, other) = (name::registered(one), name::registered(other));
+    one == other
+        || TOGETHER
+            .iter()
+            .any(|names| names.contains(&one.as_str()) && names.contains(&other.as_str()))
+}
+
 enum Inside {
     No,
     /// The receiver looked up the name of the address, and it is one of its own.
@@ -165,8 +180,8 @@ fn stays_inside(hop: &Hop) -> Inside {
         return Inside::No;
     };
     match (&hop.host, &hop.helo) {
-        (Some(host), _) if name::same_owner(host, by) => Inside::ByFoundName,
-        (None, Some(helo)) if name::same_owner(helo, by) => Inside::ByOwnWord,
+        (Some(host), _) if same_receiver(host, by) => Inside::ByFoundName,
+        (None, Some(helo)) if same_receiver(helo, by) => Inside::ByOwnWord,
         _ => Inside::No,
     }
 }
@@ -192,7 +207,7 @@ fn is_trace(field: &crate::message::Field) -> bool {
 fn claims(message: &Message, end: usize, by: Option<&str>) -> Option<Claims> {
     let written_by_receiver = |claims: &Claims| {
         by.zip(claims.server.as_deref())
-            .is_some_and(|(by, server)| name::same_owner(by, server))
+            .is_some_and(|(by, server)| same_receiver(by, server))
     };
     message
         .fields

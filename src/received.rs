@@ -75,7 +75,10 @@ impl Hop {
         if given.is_some() {
             // Exim and qmail: the name before the comment is the one that the server found.
             self.host = self.host.take().or_else(|| found_name(first));
-            self.address = self.address.or_else(|| bracketed(first));
+            self.address = self
+                .address
+                .or_else(|| bracketed(first))
+                .or_else(|| number(first));
             self.helo = given;
         } else if !first.is_empty() {
             self.helo = name::domain(first);
@@ -301,6 +304,13 @@ mod tests {
                 "host.example",
                 "203.0.113.9",
                 "mx.example",
+            ),
+            (
+                "from 203.0.113.9 (EHLO helo.example) by 10.197.33.12 with SMTPs; Mon, 1 Dec 2025 10:00:00 +0000",
+                "helo.example",
+                "",
+                "203.0.113.9",
+                "",
             ),
             ("by 2002:a05:6000:1 with SMTP id x", "", "", "", ""),
             (

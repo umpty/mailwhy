@@ -187,7 +187,7 @@ fn shows_the_records_of_a_domain() {
 fn help_names_everything() {
     let help = run(&["--help"]);
     assert_eq!(help.status.code(), Some(0));
-    insta::assert_snapshot!("help", out(&help));
+    insta::assert_snapshot!("help", out(&help).replace("mailwhy.exe", "mailwhy"));
     assert_eq!(out(&run(&["-h"])).lines().next(), out(&help).lines().next());
     assert_eq!(
         out(&run(&["--version"])),

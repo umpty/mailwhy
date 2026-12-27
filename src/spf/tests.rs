@@ -193,6 +193,7 @@ fn counts_what_a_record_costs() {
         &dns,
     );
     assert_eq!(counted.lookups, 5);
+    assert_eq!(counted.terms[1], ("redirect=b.example".into(), 4));
     assert!(matches!(counted.problem, Some(Problem::NoRecord { .. })));
     let many = format!("v=spf1 {}-all", "a:x.example ".repeat(11));
     assert_eq!(

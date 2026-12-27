@@ -1,6 +1,6 @@
 ---
 source: tests/cli/program.rs
-expression: out(&help)
+expression: "out(&help).replace(\"mailwhy.exe\", \"mailwhy\")"
 ---
 Reads one received message and shows why it was not trusted, with the DNS record that fixes it
 
