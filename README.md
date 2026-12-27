@@ -48,7 +48,7 @@ Fix       The TXT record at shop.example becomes:
 Checked   With this record in DNS this message passes DMARC.
 ```
 
-The record is only shown after it was tried: mailwhy checks the whole message once more with the record in place, and says nothing when it does not pass. When no record is proven to help, it says what else has to happen.
+A record is only shown after it was tried: mailwhy checks the whole message once more with the record in place, and never shows one that does not make it pass. When no record helps, it says what else has to happen.
 
 More examples:
 

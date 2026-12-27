@@ -28,7 +28,7 @@ fn signed() -> Case {
 }
 
 /// Every case with the name of its snapshot.
-fn cases() -> Vec<(&'static str, Case)> {
+pub(crate) fn cases() -> Vec<(&'static str, Case)> {
     [
         sender_cases(),
         signature_cases(),
