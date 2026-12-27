@@ -77,6 +77,7 @@ fn notes() -> Vec<Note> {
     vec![
         Note::Old(9),
         Note::NoArrival,
+        Note::Recorded,
         Note::NotTheWholeStory,
         Note::MoreSignatures(3),
         Note::LaterSignatures,

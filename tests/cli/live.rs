@@ -101,7 +101,17 @@ fn asks_a_name_server_and_records_the_answers() {
     );
     assert!(saved.contains("six.shop.example A !nodata"), "{saved}");
     let again = run(&[&path("own.eml"), "--dns", &path("saved")]);
-    assert_eq!((out(&again), again.status), (out(&live), live.status));
+    assert_eq!(again.status, live.status);
+    let found = |output| {
+        out(output)
+            .split("\nNote")
+            .next()
+            .expect("a report")
+            .to_owned()
+    };
+    assert_eq!(found(&again), found(&live));
+    assert!(out(&live).contains("DNS was asked now"));
+    assert!(out(&again).contains("DNS itself was not asked"));
 }
 
 #[test]

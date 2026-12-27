@@ -400,6 +400,7 @@ pub fn note_text(note: &Note) -> String {
         Note::NoArrival => {
             "The message does not show when it arrived. It was checked as if that was now.".into()
         }
+        Note::Recorded => "The DNS answers come from a file. DNS itself was not asked.".into(),
         Note::NotTheWholeStory => {
             "Mail that passes can still be seen as spam, for its content or the reputation of its server.".into()
         }

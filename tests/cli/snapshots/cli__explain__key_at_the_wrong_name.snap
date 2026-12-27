@@ -17,5 +17,5 @@ Fix       The TXT record at s1._domainkey.shop.example becomes:
 
           "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqU" "uk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB"
 
-          It is at s1._domainkey.shop.example.shop.example now, which is the wrong name.
+          It is at s1._domainkey.shop.example.shop.example now, the wrong name. Move it only if you put it there.
 Checked   With this record in DNS this message passes DMARC.

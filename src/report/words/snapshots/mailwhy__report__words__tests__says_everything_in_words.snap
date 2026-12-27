@@ -55,6 +55,7 @@ c.example: the name server failed (ServFail)
 notes
 The message arrived 9 days ago, and DNS was asked now. It may have changed since.
 The message does not show when it arrived. It was checked as if that was now.
+The DNS answers come from a file. DNS itself was not asked.
 Mail that passes can still be seen as spam, for its content or the reputation of its server.
 3 more DKIM signatures were not checked.
 It also has DKIM2 signatures, which were not checked.

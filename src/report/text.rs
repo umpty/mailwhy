@@ -311,7 +311,7 @@ fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
     if let Some(elsewhere) = fix.elsewhere() {
         lines.add(
             "",
-            &format!("It is at {elsewhere} now, which is the wrong name."),
+            &format!("It is at {elsewhere} now, the wrong name. Move it only if you put it there."),
         );
     }
     if matches!(fix.condition(), Some(Condition::FirstRecord(_))) {

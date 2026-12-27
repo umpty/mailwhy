@@ -43,6 +43,8 @@ pub enum Note {
     /// The message arrived this many days ago.
     Old(i64),
     NoArrival,
+    /// The DNS answers come from a file.
+    Recorded,
     /// Only the checks of the author are made here.
     NotTheWholeStory,
     /// This many signatures were not checked.
@@ -70,6 +72,8 @@ pub struct Options {
     pub given: Given,
     pub reveal: bool,
     pub now: Timestamp,
+    /// The answers come from a file, and not from DNS as it is now.
+    pub recorded: bool,
 }
 
 /// Checks a message and explains the result.
@@ -116,7 +120,7 @@ pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
         cost,
         notes: Vec::new(),
     };
-    report.notes = notes(message, &report, options.now, dns);
+    report.notes = notes(message, &report, options, dns);
     report
 }
 
@@ -134,16 +138,19 @@ fn fits(message: &Message, restored: &[u8]) -> bool {
     matches(restored) || !matches(&message.body)
 }
 
-fn notes(message: &Message, report: &Report, now: Timestamp, dns: &dyn Dns) -> Vec<Note> {
+fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -> Vec<Note> {
     let mut notes = Vec::new();
     match report.border.arrived {
         Some(arrived) => {
-            let days = (now.as_second() - arrived.as_second()) / SECONDS_A_DAY;
-            if days >= DAYS_THAT_COUNT {
+            let days = (options.now.as_second() - arrived.as_second()) / SECONDS_A_DAY;
+            if days >= DAYS_THAT_COUNT && !options.recorded {
                 notes.push(Note::Old(days));
             }
         }
         None => notes.push(Note::NoArrival),
+    }
+    if options.recorded {
+        notes.push(Note::Recorded);
     }
     let signatures = message.all("DKIM-Signature").count();
     if signatures > dkim::MOST_SIGNATURES {
