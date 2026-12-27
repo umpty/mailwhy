@@ -1,0 +1,18 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       permerror shop.example: the record refers to old.example, which has no SPF record
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     SPF of shop.example fails: the record refers to old.example, which has no SPF record.
+Fix       The TXT record at shop.example becomes:
+
+          v=spf1 ip4:192.0.2.10 -all
+
+          It comes in place of:
+            v=spf1 include:old.example ip4:192.0.2.10 -all
+Checked   With this record in DNS this message passes DMARC.

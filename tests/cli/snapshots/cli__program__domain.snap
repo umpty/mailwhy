@@ -1,0 +1,11 @@
+---
+source: tests/cli/program.rs
+expression: text
+---
+Domain    shop.example
+SPF       found     v=spf1 include:list.example ip4:192.0.2.1 -all
+                      2  lookups in all
+                      2  include:list.example
+DMARC     found     shop.example asks for p=reject
+                    v=DMARC1; p=reject
+DKIM      unknown   the key is at a selector, which only a message shows

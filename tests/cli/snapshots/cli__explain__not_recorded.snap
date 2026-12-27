@@ -1,0 +1,12 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       pass      shop.example, which does not count for this From: by ip4:192.0.2.10
+DKIM      pass      shop.example, selector s1, which does not count for this From
+DMARC     unknown   _dmarc.example: the file with DNS answers does not have it
+
+Cause     Not known: a check that decides could not be made.
+Note      Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC pass.

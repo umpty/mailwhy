@@ -1,0 +1,18 @@
+# Everything that is not here does not exist.
+* !nxdomain
+shop.example TXT v=spf1 ip4:192.0.2.10 -all
+shop.example A 192.0.2.80
+_dmarc.shop.example TXT v=DMARC1; p=reject; rua=mailto:reports@shop.example
+s1._domainkey.shop.example TXT v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqUuk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB
+e1._domainkey.shop.example TXT v=DKIM1; k=ed25519; p=EE1Y8I40eWz2zss+rYF1M7AQfS6/lTsKdpiFiwHjOCM=
+10.2.0.192.in-addr.arpa PTR mail.shop.example.
+mail.shop.example A 192.0.2.10
+bounce.provider.example TXT v=spf1 ip4:198.51.100.0/24 -all
+p1._domainkey.provider.example TXT v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA29njzXTmLkUH5W5gi1taOpsKpi+Q211+epkSOH2DfJCLIp3+3QGLEeHETEFldhpAWdpu+QcUc+2S4LLhxNW5hW2S1x0zn0cYeTykBtxA3Z2RNvfZuC6+3JZj6oHENq/1agZCaNyN4eQXT2Y2sR25uNjqMpseceqeF1yjZZUW4MPm/Jl9FujsA4JXbYWgMVnyNE9ylvLF9Qt0bvXizJBq9HT5kWL3dhCcBAQpHMgPt2mmP2gYasDYaHY5GeZ3UEqcyV/ivYqD+qJEb06X1eCuAMmsQ/xxcfR7UetbhDfwxfmoidyUpCPhrOzo7STTYZlsz2gm4066BgpsTVb9ywYe0QIDAQAB
+20.100.51.198.in-addr.arpa PTR out.provider.example.
+out.provider.example A 198.51.100.20
+list.example TXT v=spf1 ip4:203.0.113.5 -all
+a1._domainkey.list.example TXT v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvK20u+dV3/1kvrCc56PAH3U5Z8CyYi57vcnvGu8bh2c6adbujsDK8NnJSiPCDeAPPi9coNkEo+GF43apfRs5TW9PpAAQIX0apg5IbZNigZFjU878TGAjJQQt1wHtldXmkjVmIalxlvLos4CmORE91D6F2IC1BJ6RXKi/bG3Y/rMwYHxDm3SCbVrYXC+CiVBWnomq7adR6w9tCj+wsQ6E9QWVWh1i18bfuTKxKrAHi+5ZTlQci2rGwUELynhqIvLe82lCf3wAbUvloQavnetFFqQYhnEczz/WCzNcxM+hAlVRJ0DmqtPrnINMGurKx5q5fNPz32g+ZpxMNx61dkkc8wIDAQAB
+a1._domainkey.second.example TXT v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvK20u+dV3/1kvrCc56PAH3U5Z8CyYi57vcnvGu8bh2c6adbujsDK8NnJSiPCDeAPPi9coNkEo+GF43apfRs5TW9PpAAQIX0apg5IbZNigZFjU878TGAjJQQt1wHtldXmkjVmIalxlvLos4CmORE91D6F2IC1BJ6RXKi/bG3Y/rMwYHxDm3SCbVrYXC+CiVBWnomq7adR6w9tCj+wsQ6E9QWVWh1i18bfuTKxKrAHi+5ZTlQci2rGwUELynhqIvLe82lCf3wAbUvloQavnetFFqQYhnEczz/WCzNcxM+hAlVRJ0DmqtPrnINMGurKx5q5fNPz32g+ZpxMNx61dkkc8wIDAQAB
+5.113.0.203.in-addr.arpa PTR mail.list.example.
+mail.list.example A 203.0.113.5

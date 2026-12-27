@@ -1,0 +1,230 @@
+use std::net::IpAddr;
+
+use jiff::Timestamp;
+
+use crate::advice::{Advice, advise};
+use crate::claims::Claims;
+use crate::dkim::{self, Hashed};
+use crate::dmarc::{self, Rules};
+use crate::dns::Dns;
+use crate::judge::{Author, Case, Judged, Reverse, Verdict, judge, proven, reverse};
+use crate::message::Message;
+use crate::name;
+use crate::route::{self, Border, Envelope, Given};
+use crate::spf::{self, Cost, Problem};
+
+pub mod json;
+pub mod text;
+pub mod words;
+
+const DAYS_THAT_COUNT: i64 = 7;
+const SECONDS_A_DAY: i64 = 24 * 60 * 60;
+
+/// Everything that is said about one message.
+pub struct Report {
+    pub author: Author,
+    pub border: Border,
+    /// The domain on the envelope. Nothing when the message does not tell, and empty for `<>`.
+    pub envelope: Option<String>,
+    pub judged: Judged,
+    pub claims: Option<Claims>,
+    pub not_believed: bool,
+    pub reverse: Option<Reverse>,
+    pub verdict: Verdict,
+    pub advice: Advice,
+    /// What the SPF record costs, when it asks for too much.
+    pub cost: Option<Cost>,
+    pub notes: Vec<Note>,
+}
+
+/// What the reader has to know next to the result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Note {
+    /// The message arrived this many days ago.
+    Old(i64),
+    NoArrival,
+    /// Only the checks of the author are made here.
+    NotTheWholeStory,
+    /// This many signatures were not checked.
+    MoreSignatures(usize),
+    /// The message has signatures of a later version, which are not checked.
+    LaterSignatures,
+    /// The receiver found something else for a method: its result and ours.
+    SaidOtherwise(&'static str, String, &'static str),
+    /// Receivers that still use the Public Suffix List come to another result.
+    OlderRules(dmarc::Outcome),
+    /// A signature covers only a given length of the body, which leaves this much open.
+    Unsigned(String, u64),
+    TestKey(String),
+    NoHostName(IpAddr),
+    HostNameOneWay(IpAddr, String),
+    HostNameUnknown(IpAddr),
+    /// There are fields that claim results, and the receiver did not write them.
+    NotBelieved,
+    SeveralPolicies(String),
+    /// A record is there, and nothing in it can be used.
+    UnusablePolicy(String),
+}
+
+pub struct Options {
+    pub given: Given,
+    pub reveal: bool,
+    pub now: Timestamp,
+}
+
+/// Checks a message and explains the result.
+pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
+    let restored = message
+        .body_before_mailbox()
+        .filter(|restored| fits(message, restored));
+    let hashed = Hashed::new(message, restored.as_deref().unwrap_or(&message.body));
+    let route = route::find(message, &options.given);
+    let arrived = route.border.arrived;
+    let case = Case {
+        hashed,
+        author: Author::of(message),
+        route,
+        at: arrived.unwrap_or(options.now),
+        reveal: options.reveal,
+    };
+    let judged = judge(&case, dns);
+    let verdict = judged.verdict(dns, &case.author);
+    let advice = advise(&case, &judged, verdict, dns);
+    let reverse = case
+        .route
+        .border
+        .client
+        .filter(|&client| name::is_public(client))
+        .map(|client| reverse(client, dns));
+    let cost = judged.spf.as_ref().ok().and_then(|spf| {
+        let record = spf.record.as_deref()?;
+        (spf.problem == Some(Problem::TooManyLookups)).then(|| spf::cost(&spf.domain, record, dns))
+    });
+    let mut report = Report {
+        author: case.author,
+        envelope: case.route.envelope.map(|envelope| match envelope {
+            Envelope::Address(address) => address.domain,
+            Envelope::Empty => String::new(),
+        }),
+        border: case.route.border,
+        claims: case.route.claims,
+        not_believed: case.route.not_believed,
+        judged,
+        reverse,
+        verdict,
+        advice,
+        cost,
+        notes: Vec::new(),
+    };
+    report.notes = notes(message, &report, options.now, dns);
+    report
+}
+
+/// Whether the body as it was before the mailbox is the better one: unless a signature says that
+/// the lines had their `>` all along.
+fn fits(message: &Message, restored: &[u8]) -> bool {
+    let matches = |body: &[u8]| {
+        dkim::signatures(message)
+            .filter_map(|(_, signature)| signature.ok())
+            .any(|signature| {
+                let (hash, _) = dkim::canonical::body(body, signature.body_form, signature.length);
+                hash.as_ref() == signature.body_hash
+            })
+    };
+    matches(restored) || !matches(&message.body)
+}
+
+fn notes(message: &Message, report: &Report, now: Timestamp, dns: &dyn Dns) -> Vec<Note> {
+    let mut notes = Vec::new();
+    match report.border.arrived {
+        Some(arrived) => {
+            let days = (now.as_second() - arrived.as_second()) / SECONDS_A_DAY;
+            if days >= DAYS_THAT_COUNT {
+                notes.push(Note::Old(days));
+            }
+        }
+        None => notes.push(Note::NoArrival),
+    }
+    let signatures = message.all("DKIM-Signature").count();
+    if signatures > dkim::MOST_SIGNATURES {
+        notes.push(Note::MoreSignatures(signatures - dkim::MOST_SIGNATURES));
+    }
+    if message.all("DKIM2-Signature").next().is_some() {
+        notes.push(Note::LaterSignatures);
+    }
+    for signature in report
+        .judged
+        .dkim
+        .iter()
+        .filter(|one| one.outcome == dkim::Outcome::Pass)
+    {
+        if let Some(unsigned) = signature.unsigned {
+            notes.push(Note::Unsigned(signature.domain.clone(), unsigned));
+        }
+        if signature.testing {
+            notes.push(Note::TestKey(signature.domain.clone()));
+        }
+    }
+    if let (Some(dmarc), Author::One(author)) = (&report.judged.dmarc, &report.author) {
+        notes.extend(dmarc.several.iter().cloned().map(Note::SeveralPolicies));
+        if let Some(found) = dmarc.found.as_ref().filter(|found| found.policy.is_none()) {
+            notes.push(Note::UnusablePolicy(found.domain.clone()));
+        }
+        let proven = proven(&report.judged.spf, &report.judged.dkim);
+        let older = dmarc::check(author, &proven, Rules::List, dns).outcome;
+        if older != dmarc.outcome && older != dmarc::Outcome::Unknown {
+            notes.push(Note::OlderRules(older));
+        }
+    }
+    notes.extend(said_otherwise(report));
+    if report.not_believed {
+        notes.push(Note::NotBelieved);
+    }
+    if let Some((client, reverse)) = report.border.client.zip(report.reverse.as_ref()) {
+        match reverse {
+            Reverse::Name(_) => {}
+            Reverse::OneWay(name) => notes.push(Note::HostNameOneWay(client, name.clone())),
+            Reverse::None => notes.push(Note::NoHostName(client)),
+            Reverse::Unknown(_) => notes.push(Note::HostNameUnknown(client)),
+        }
+    }
+    if report.verdict == Verdict::Pass {
+        notes.push(Note::NotTheWholeStory);
+    }
+    notes
+}
+
+fn said_otherwise(report: &Report) -> Vec<Note> {
+    let Some(claims) = &report.claims else {
+        return Vec::new();
+    };
+    let signatures = &report.judged.dkim;
+    let any = |outcome| signatures.iter().any(|one| one.outcome == outcome);
+    let ours = |method: &str| match method {
+        "spf" => report
+            .judged
+            .spf
+            .as_ref()
+            .ok()
+            .map(|spf| spf.outcome.word()),
+        "dkim" if any(dkim::Outcome::Unknown) => None,
+        "dkim" if any(dkim::Outcome::Pass) => Some("pass"),
+        "dkim" if signatures.is_empty() => Some("none"),
+        "dkim" => Some("fail"),
+        "dmarc" => report
+            .judged
+            .dmarc
+            .as_ref()
+            .map(|dmarc| dmarc.outcome.word()),
+        _ => None,
+    };
+    claims
+        .results
+        .iter()
+        .filter_map(|(method, theirs)| {
+            let ours = ours(method).filter(|ours| *ours != "unknown")?;
+            let differs = (theirs == "pass") != (ours == "pass");
+            differs.then(|| Note::SaidOtherwise(method, theirs.clone(), ours))
+        })
+        .collect()
+}

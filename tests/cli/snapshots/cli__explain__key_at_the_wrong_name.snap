@@ -1,0 +1,21 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       none      shop.example has no SPF record
+DKIM      fail      shop.example, selector s1: there is no key in DNS
+DMARC     fail      shop.example asks for p=reject
+
+Cause     The signature of shop.example fails: there is no key in DNS.
+Fix       The TXT record at s1._domainkey.shop.example becomes:
+
+          v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqUuk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB
+
+          In a zone file it is written in pieces of at most 255 characters:
+
+          "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqU" "uk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB"
+
+          It is at s1._domainkey.shop.example.shop.example now, which is the wrong name.
+Checked   With this record in DNS this message passes DMARC.

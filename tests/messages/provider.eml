@@ -1,0 +1,22 @@
+Return-Path: <b.42@bounce.provider.example>
+Received: from out.provider.example (out.provider.example [198.51.100.20])
+	by mx.receiver.example (Postfix) with ESMTPS id 4Xyz
+	for <you@receiver.example>; Mon, 01 Dec 2025 10:00:05 +0000
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=provider.example;
+ i=@provider.example; q=dns/txt; s=p1; t=1798402183; h=from : to :
+ subject : date : message-id;
+ bh=wlVZuUSBSiEO4loesb8sx8U03WCmvjxYSfmOAniQoPk=;
+ b=WV27cb6yvpYVHyfERapDosaRIQsS88CkNgGz6dgLfErRMmCSpEaimWlHAfvCL/z7R4Aq4
+ eOcgJz5I4tAqNOXbUMXn1Eqs9SSVHMjPG9jFSPPZOpClR9FQ/u0Dlza5877aoVLkxH2x3ur
+ G5ObOJj7M8E5V2HywOo5oDLsvYfStwaVGKcA95FHqhSVk4X4djS6PbhH9zVEu5wGEdjtnnW
+ jxIqSWr5SYT60t7/9ARSYz1BZ8ruNAEDJOeRwcyT2dOf723tl21WYzBXJSLKyHrek1uoxvC
+ SsBiOmMIqqPCfrhSXzcWQtEwwTc1E6+FLMr1Xwyxx4RZCh96GBmgRYIheieQ==
+From: "Shop" <orders@shop.example>
+To: You <you@receiver.example>
+Subject: Your order
+Date: Mon, 01 Dec 2025 10:00:00 +0000
+Message-ID: <1@shop.example>
+
+Hello,
+
+your order is on its way.
