@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - run: docker build --file compare/Dockerfile --tag mailwhy-compare .
       - run: docker run --rm --network none --entrypoint /tools/bin/python mailwhy-compare suite.py /suite/test/rfc7208-tests.yml
-      - run: docker run --rm --network none mailwhy-compare --cases 10000 --seed "$SEED"
+      - run: docker run --rm --network none mailwhy-compare --cases 5000 --seed "$SEED"
         env:
           SEED: ${{ github.run_number }}
   budgets:

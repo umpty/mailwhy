@@ -19,5 +19,6 @@ RUN tar --extract --gzip --directory /suite --strip-components 1 --file /suite/p
 COPY --from=library /build/target/release/mailwhy-compare /usr/local/bin/
 COPY --from=program /build/target/release/mailwhy /usr/local/bin/
 COPY compare/*.py compare/*.mjs /compare/
+ENV PYTHONUNBUFFERED=1
 WORKDIR /compare
 ENTRYPOINT ["/tools/bin/python", "run.py"]
