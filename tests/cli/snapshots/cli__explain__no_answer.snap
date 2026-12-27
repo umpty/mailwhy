@@ -9,4 +9,3 @@ DKIM      unknown   shop.example, selector s1: the key could not be looked up: n
 DMARC     unknown   shop.example asks for p=reject
 
 Cause     Not known: a check that decides could not be made.
-Note      Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC fail.

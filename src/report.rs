@@ -179,7 +179,8 @@ fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -
         }
         let proven = proven(&report.judged.spf, &report.judged.dkim);
         let older = dmarc::check(author, &proven, Rules::List, dns).outcome;
-        if older != dmarc.outcome && older != dmarc::Outcome::Unknown {
+        let known = |outcome| outcome != dmarc::Outcome::Unknown;
+        if older != dmarc.outcome && known(older) && known(dmarc.outcome) {
             notes.push(Note::OlderRules(older));
         }
     }

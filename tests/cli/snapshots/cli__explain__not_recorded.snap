@@ -9,4 +9,3 @@ DKIM      pass      shop.example, selector s1, which does not count for this Fro
 DMARC     unknown   _dmarc.example: the file with DNS answers does not have it
 
 Cause     Not known: a check that decides could not be made.
-Note      Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC pass.

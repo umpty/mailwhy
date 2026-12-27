@@ -232,6 +232,7 @@ mod tests {
             "x",
             "x=%",
             "x=%{q}",
+            "x=%{\u{fc}}",
             "\u{2013}all",
             "a:%{c}.example",
             "include:%{d0}",

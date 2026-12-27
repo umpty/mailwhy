@@ -34,3 +34,6 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get install --yes time
       - run: cargo bench --locked
+      - run: cargo test --locked --release --test cli survives_damage
+        env:
+          PROPTEST_CASES: 200000

@@ -107,15 +107,24 @@ fn terms(client: IpAddr, border: &Border, dns: &dyn Dns) -> Vec<String> {
             .find(|(provider, _)| name::is_within(host, provider))
             .map(|(_, list)| *list)
     };
-    let list = border.host.as_deref().and_then(known).filter(|list| {
-        let sender = spf::Sender {
-            address: client,
-            helo: "unknown",
-            local: None,
-            domain: list,
-        };
-        spf::check(&sender, dns).outcome == Outcome::Pass
-    });
+    // Not every receiver writes down the name of the client, so DNS is asked for it too.
+    let hosts = border
+        .host
+        .clone()
+        .into_iter()
+        .chain(spf::validated(client, dns));
+    let list = hosts
+        .into_iter()
+        .find_map(|host| known(&host))
+        .filter(|list| {
+            let sender = spf::Sender {
+                address: client,
+                helo: "unknown",
+                local: None,
+                domain: list,
+            };
+            spf::check(&sender, dns).outcome == Outcome::Pass
+        });
     let address = match client {
         IpAddr::V4(address) => format!("ip4:{address}"),
         IpAddr::V6(address) => format!("ip6:{address}"),

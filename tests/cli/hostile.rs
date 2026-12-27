@@ -22,6 +22,7 @@ fn damage() -> impl Strategy<Value = Damage> {
         ";",
         ":",
         "%{",
+        "%{\u{fc}}",
         "@",
         ",",
         "\n",

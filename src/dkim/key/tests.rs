@@ -69,6 +69,9 @@ fn says_how_a_key_is_damaged() {
     let mut other = whole;
     other[8] = 0x07;
     assert_eq!(bits(&other), Err(Unusable::Structure));
+    for text in ["p=A\u{fffd}", "p=AA\u{fc}A", "p=\u{202e}"] {
+        assert_eq!(Key::parse(text).err(), Some(Unusable::Encoding), "{text}");
+    }
     assert_eq!(Key::parse("p=AA AA").err(), Some(Unusable::Structure));
 }
 

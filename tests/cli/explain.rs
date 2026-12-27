@@ -50,7 +50,7 @@ fn sender_cases() -> Vec<(&'static str, Case)> {
     let mut provider = unknown_server()
         .message(
             "mail.shop.example (mail.shop.example",
-            "a.google.com (a.google.com",
+            "a.google.com (unknown",
         )
         .record("_spf.google.com", &["v=spf1 ip4:192.0.2.0/24 ~all"]);
     provider.dns += "99.2.0.192.in-addr.arpa PTR a.google.com.\na.google.com A 192.0.2.99\n";

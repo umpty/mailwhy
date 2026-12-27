@@ -137,7 +137,7 @@ impl Spec {
 
 fn letter(text: &str) -> Option<Piece> {
     let letter = *text.as_bytes().first()?;
-    let rest = &text[1..];
+    let rest = text.get(1..)?;
     if !b"slodiphv".contains(&letter.to_ascii_lowercase()) {
         return None;
     }

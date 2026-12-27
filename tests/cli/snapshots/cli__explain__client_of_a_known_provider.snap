@@ -3,7 +3,7 @@ source: tests/cli/explain.rs
 expression: "text::render(&case.report())"
 ---
 From      shop.example
-Client    192.0.2.99 (a.google.com), according to mx.receiver.example, 2025-12-01 10:00 UTC
+Client    192.0.2.99 (calls itself a.google.com), according to mx.receiver.example, 2025-12-01 10:00 UTC
 SPF       fail      shop.example: by -all
 DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
