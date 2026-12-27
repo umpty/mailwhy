@@ -88,7 +88,7 @@ pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
         reveal: options.reveal,
     };
     let judged = judge(&case, dns);
-    let verdict = judged.verdict(dns, &case.author);
+    let verdict = judged.verdict();
     let advice = advise(&case, &judged, verdict, dns);
     let reverse = case
         .route

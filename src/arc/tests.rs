@@ -91,7 +91,7 @@ fn needs_every_key() {
     };
     let checked = run_with(SEALED, &without(""));
     assert_eq!(checked.outcome, Outcome::Fail);
-    assert_eq!(checked.problem, Some(Problem::Seal(1, Reason::NoKey)));
+    assert_eq!(checked.problem, Some(Problem::Seal(1, Reason::NoKey(None))));
     let checked = run_with(SEALED, &without("a1._domainkey.list.example TXT !timeout"));
     assert_eq!(checked.outcome, Outcome::Unknown);
     assert_eq!(

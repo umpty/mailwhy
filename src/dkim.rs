@@ -51,7 +51,8 @@ pub enum Reason {
     BodyMissing,
     /// The length that was signed is more than what is there.
     BodyCut,
-    NoKey,
+    /// Holds the name that DNS points to instead, when there is one.
+    NoKey(Option<String>),
     SeveralKeys(Vec<String>),
     Unusable(Unusable),
     /// The key says that it is not for this.
@@ -408,7 +409,8 @@ pub fn judge_key(
         return (Some(Reason::SeveralKeys(records)), None);
     }
     let Some(record) = records.pop() else {
-        return (Some(Reason::NoKey), None);
+        let name = key_name(&signature.selector, &signature.domain);
+        return (Some(Reason::NoKey(alias(&name, dns))), None);
     };
     match Key::parse(&record) {
         Ok(key) => (
@@ -526,7 +528,7 @@ fn without_signature(value: &[u8]) -> Vec<u8> {
 }
 
 /// Where the name of a key points to, when it is an alias.
-pub fn alias(name: &str, dns: &dyn Dns) -> Option<String> {
+fn alias(name: &str, dns: &dyn Dns) -> Option<String> {
     match dns.ask(name, Kind::Alias) {
         Answer::Found(values) => values.into_iter().find_map(|value| match value {
             Value::Name(name) if !name.is_empty() => Some(name),

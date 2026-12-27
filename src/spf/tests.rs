@@ -201,3 +201,20 @@ fn counts_what_a_record_costs() {
         Some(Problem::TooManyLookups)
     );
 }
+
+#[test]
+fn a_macro_can_stand_for_the_name_of_the_client() {
+    let zone = "a.example TXT v=spf1 exists:%{p}.x.example -all\n\
+                1.2.0.192.in-addr.arpa PTR b.example.\n1.2.0.192.in-addr.arpa PTR m.a.example.\n\
+                b.example A 192.0.2.1\nm.a.example A 192.0.2.1\n";
+    assert_eq!(
+        outcome(&format!("{zone}m.a.example.x.example A 127.0.0.2")),
+        Outcome::Pass
+    );
+    assert_eq!(
+        outcome(&format!("{zone}b.example.x.example A 127.0.0.2")),
+        Outcome::Fail
+    );
+    let nameless = "a.example TXT v=spf1 exists:%{p}.x.example -all\nunknown.x.example A 127.0.0.2";
+    assert_eq!(outcome(nameless), Outcome::Pass);
+}
