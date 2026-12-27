@@ -20,7 +20,7 @@ fn numbers(modulus: &[u8]) -> Vec<u8> {
     field(0x30, &[field(2, modulus), field(2, &[1, 0, 1])].concat())
 }
 
-fn wrapped(modulus: &[u8]) -> Vec<u8> {
+pub(in crate::dkim) fn wrapped(modulus: &[u8]) -> Vec<u8> {
     let kind = [
         0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
     ];
@@ -69,6 +69,9 @@ fn says_how_a_key_is_damaged() {
     let mut other = whole;
     other[8] = 0x07;
     assert_eq!(bits(&other), Err(Unusable::Structure));
+    for text in ["p=A\u{fffd}", "p=AA\u{fc}A", "p=\u{202e}"] {
+        assert_eq!(Key::parse(text).err(), Some(Unusable::Encoding), "{text}");
+    }
     assert_eq!(Key::parse("p=AA AA").err(), Some(Unusable::Structure));
 }
 

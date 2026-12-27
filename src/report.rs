@@ -179,7 +179,8 @@ fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -
         }
         let proven = proven(&report.judged.spf, &report.judged.dkim);
         let older = dmarc::check(author, &proven, Rules::List, dns).outcome;
-        if older != dmarc.outcome && older != dmarc::Outcome::Unknown {
+        let known = |outcome| outcome != dmarc::Outcome::Unknown;
+        if older != dmarc.outcome && known(older) && known(dmarc.outcome) {
             notes.push(Note::OlderRules(older));
         }
     }
@@ -234,4 +235,30 @@ fn said_otherwise(report: &Report) -> Vec<Note> {
             differs.then(|| Note::SaidOtherwise(method, theirs.clone(), ours))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dkim::tests::sign;
+
+    /// A program that keeps mail in one file writes `>` before a line that starts with `From`.
+    /// The line can also have had it from the start.
+    #[test]
+    fn reads_the_body_as_it_was_signed() {
+        let tags = "d=a.example; s=s; c=simple/simple; h=from";
+        for body in ["From here\n", ">From here\n", "From here\n>From there\n"] {
+            let signed = sign(&format!("From: a@a.example\n\n{body}"), tags);
+            let kept = signed.replace("\nFrom here", "\n>From here");
+            let mailbox = format!("From x Mon Dec  1 10:00:05 2025\n{kept}\n");
+            let message = Message::parse(mailbox.as_bytes()).unwrap();
+            let restored = message.body_before_mailbox().unwrap();
+            let right = body == "From here\n";
+            assert_eq!(
+                fits(&message, &restored),
+                right || !body.starts_with('>'),
+                "{body}"
+            );
+        }
+    }
 }

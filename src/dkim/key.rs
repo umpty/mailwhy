@@ -86,7 +86,9 @@ impl Key {
                 let bytes = match bytes {
                     Some(bytes) => bytes,
                     // A key that is cut off seldom ends where its encoding can.
-                    None => decode(&encoded[..encoded.len() - encoded.len() % 4])
+                    None => encoded
+                        .get(..encoded.len() - encoded.len() % 4)
+                        .and_then(decode)
                         .filter(|bytes| matches!(rsa(bytes), Err(Unusable::CutOff(..))))
                         .ok_or(Unusable::Encoding)?,
                 };
@@ -257,4 +259,4 @@ fn element(bytes: &[u8], tag: u8) -> Result<(&[u8], &[u8]), Unusable> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

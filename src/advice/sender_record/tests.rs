@@ -99,3 +99,50 @@ fn adds_a_term_before_the_end() {
     assert_eq!(first("v=spf1 a"), "v=spf1 a mx");
     assert_eq!(with("v=spf1 -a -all", "mx")[1], "v=spf1 mx -a -all");
 }
+
+/// An `include` costs a lookup. With ten in the record already, only the address fits.
+#[test]
+fn does_not_pass_the_limit_of_lookups() {
+    let run = |lookups: usize| {
+        let hosts: Vec<String> = (0..lookups)
+            .map(|host| format!("a:h{host}.a.example"))
+            .collect();
+        let addresses: Vec<String> = (0..lookups)
+            .map(|host| format!("h{host}.a.example A 198.51.100.1"))
+            .collect();
+        let record = format!("v=spf1 {} -all", hosts.join(" "));
+        let zone = format!(
+            "* !nxdomain\na.example TXT {record}\n{}\n\
+             _spf.google.com TXT v=spf1 ip4:192.0.2.0/24 ~all",
+            addresses.join("\n")
+        );
+        let dns = crate::dns::recorded::Recorded::parse(zone.as_bytes()).unwrap();
+        let client = "192.0.2.1".parse().unwrap();
+        let sender = spf::Sender {
+            address: client,
+            helo: "x",
+            local: None,
+            domain: "a.example",
+        };
+        let border = Border {
+            host: Some("m.google.com".into()),
+            ..Border::default()
+        };
+        let drafts = drafts(&spf::check(&sender, &dns), client, &border, &dns);
+        drafts
+            .into_iter()
+            .map(|draft| draft.text)
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        run(9)
+            .iter()
+            .any(|text| text.contains("include:_spf.google.com"))
+    );
+    assert!(
+        !run(10)
+            .iter()
+            .any(|text| text.contains("include:_spf.google.com"))
+    );
+    assert!(run(10).iter().any(|text| text.contains("ip4:192.0.2.1")));
+}
