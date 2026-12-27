@@ -295,3 +295,23 @@ fn proves_the_example_of_the_standard() {
         [(Outcome::Pass, None), (Outcome::Pass, Some(1024))]
     );
 }
+
+#[test]
+fn refuses_keys_of_the_wrong_size() {
+    let signed = sign(PLAIN, TAGS).replacen("a=ed25519-sha256", "a=rsa-sha256", 1);
+    let with = |bytes: usize| {
+        let key = STANDARD.encode(key::tests::wrapped(&vec![0x7f; bytes]));
+        run_with(&signed, &format!("v=DKIM1; p={key}"))
+    };
+    assert_eq!(with(64).reason, Some(Reason::TooShort(511)));
+    assert_eq!(with(256).reason, Some(Reason::WrongKey));
+    let long = with(1100);
+    assert_eq!(
+        (long.outcome, long.reason),
+        (Outcome::Unknown, Some(Reason::TooLong(8799)))
+    );
+    assert_eq!(
+        run_with(&signed, &key_record()).reason,
+        Some(Reason::OtherAlgorithm)
+    );
+}

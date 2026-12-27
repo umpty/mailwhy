@@ -240,6 +240,27 @@ fn a_record_never_asks_for_more_than_before() {
     }
 }
 
+/// A record is made to be copied, so nothing invisible may be in it.
+#[test]
+fn a_record_holds_only_what_can_be_seen() {
+    let damaged = r#""v=dmarc1; p=none; rua=mailto:a\027b@shop.example""#;
+    let report = Case::new("own.eml").record(POLICY, &[damaged]).report();
+    let fix = report.advice.fix.expect("a record");
+    assert_eq!(fix.text(), "v=DMARC1; p=none");
+}
+
+/// Which of two records has to stay is for their owner to say.
+#[test]
+fn does_not_replace_records_that_are_right() {
+    let report = unsigned()
+        .message("orders@shop.example", "orders@news.shop.example")
+        .record(POLICY, &["v=DMARC1; p=none", "v=DMARC1; p=reject"])
+        .report();
+    assert_eq!(report.verdict, Verdict::Fail);
+    assert_eq!(report.advice.fix, None);
+    assert!(text::render(&report).contains("has several DMARC records"));
+}
+
 /// Nothing of the message itself is shown, only domains.
 #[test]
 fn keeps_the_message_private() {

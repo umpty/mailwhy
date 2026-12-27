@@ -259,4 +259,4 @@ fn element(bytes: &[u8], tag: u8) -> Result<(&[u8], &[u8]), Unusable> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

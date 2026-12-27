@@ -146,3 +146,34 @@ fn unfold(field: &Field) -> Field {
     value.extend_from_slice(b"\r\n");
     field.with_value(&value)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dkim::signatures;
+    use crate::dkim::tests::{key_record, sign};
+    use crate::message::Message;
+
+    #[test]
+    fn stops_searching_at_the_limits() {
+        let file = sign("From: a@a.example\n\n", "d=a.example; s=s; h=from");
+        let message = Message::parse(file.as_bytes()).unwrap();
+        let (own, signature) = signatures(&message).next().unwrap();
+        let (signature, key) = (signature.unwrap(), Key::parse(&key_record()).unwrap());
+        for (guesses, bytes, found) in [
+            (0, 0, true),
+            (MOST_GUESSES, 0, false),
+            (0, MOST_BYTES + 1, false),
+        ] {
+            let mut search = Search {
+                signature: &signature,
+                own,
+                key: &key,
+                signed: None,
+                guesses,
+                bytes,
+            };
+            assert_eq!(search.proves(message.fields.iter()), found);
+        }
+    }
+}
