@@ -1,0 +1,14 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       none      shop.example has no SPF record
+DKIM      fail      shop.example, selector s1: the body changed after signing
+DMARC     fail      shop.example asks for p=reject
+
+Cause     The signature of shop.example fails: the body changed after signing.
+Fix       A server on the way, or the program that saved the file, changed the message.
+          No DNS record repairs that. It has to pass messages on unchanged, or send them
+          in its own name.

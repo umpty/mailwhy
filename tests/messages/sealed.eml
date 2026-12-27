@@ -1,0 +1,60 @@
+Return-Path: <news-bounces@list.example>
+Received: from mail.list.example (mail.list.example [203.0.113.5])
+	by mx.receiver.example (Postfix) with ESMTPS id 4Xyz
+	for <you@receiver.example>; Mon, 01 Dec 2025 10:00:05 +0000
+ARC-Seal: i=2; cv=pass; a=rsa-sha256; d=second.example; s=a1;
+ t=1798402183;
+ b=aMKMNJPIgzbYB6GOI20/+RxQmYr+OGyM1xbsqifYDZOpiZaBgAXniU5Z8ER82rJssvB/V
+ RDL5ryff8PVqH6fDXJ14ik5200BspT4aFbRbilCuYAMIAXVrxt+RAhdFq6wfcUErAmuLIEl
+ 8OxBK6txa+FbWv9sTjpBeNby5bI07QS0FQdHmJHw01gdAZNqhRzshgkSdkQw2PWLJCZMvLx
+ wYcMeRwK9qOnXOl1Qn6zwsRjpOgS7BRl79q0Mx3C5Cd7DymVD3l88cQs+nQ1fSA0cIESFpy
+ yIkZI+NNq/Q8KtPAX+PZD755fVgJH+qV49B3O+AjIgKRA9Dtm6LkHIpZ3Pog==
+ARC-Message-Signature: i=2; a=rsa-sha256; c=relaxed/relaxed;
+ d=second.example; s=a1; t=1798402183; h=from : to : subject : date :
+ message-id; bh=wlVZuUSBSiEO4loesb8sx8U03WCmvjxYSfmOAniQoPk=;
+ b=c7ioTGL8cJf5OvlHiAS2Qx0fF8LU407yPRShJ3tZzy6vywq8VCAi9shZAEgVufL+/etu9
+ SwXkPV4pd9cbfqB0WcYXdo4wVjyIEWaRTpL3v4x0Cp87ojmcNvDPvbzss3YCQvyZjif8in8
+ 4CXHUmbfhCrZTdfezR1HC09wlQQyGWshpmyfCYNGLy9gcU7V+MTloh3cR0W1nmI5TJ2wBDg
+ jtYYZeQudlAt1uGwX8QZUdZ/ACE2PRjcw66BZYgpTiMhWKySiA5oL6O5N8NmbZgVBc8vSwc
+ 6xj0w3BeK7UFUsUxAA8NDk202y2fxj3FgM3NSAY/jr2Jm+XBFFgj3wgj1tZA==
+ARC-Authentication-Results: i=2; second.example;
+ arc=pass;
+ spf=pass;
+ dkim=pass;
+ dmarc=pass
+ARC-Seal: i=1; cv=none; a=rsa-sha256; d=list.example; s=a1; t=1798402183;
+ b=aC3m05b0lbRndK2o1S+chg8XdKsc+AO9FToLBdhRXAUy+67LWzkYPxYaYrEOMGIVNiVlK
+ zsuZalnF7mBSC7OLt3TuM1/wFzT9GEzXuDdfpmu0kZuXbr2r6SgoCLf1hOBM6asxrVC+RC8
+ 0KWvfIdICZ+2rgdjGfiFX1XoOUGChQ2yX8aKoI289rkKmg8antJQnMvN8NAmu4cK0xe067X
+ qqm2kATpAgchM0t8qVv9qapqCj5+pLPc2UVVyQh0LIcijtTYs/WyO0fcc3jz4D+/+I+KlYd
+ G0U8CrF92tQTpfMJRTrqchjRtS/e1Ne/WPZrcdLPDhG5jwyub9XjOZubHwFg==
+ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed;
+ d=list.example; s=a1; t=1798402183; h=from : to : subject : date :
+ message-id; bh=wlVZuUSBSiEO4loesb8sx8U03WCmvjxYSfmOAniQoPk=;
+ b=kI+NVLSC/mgXMKCrlphEmvdQfXsDuVuQ82ENNUp6PMgg3jxmjOBbHZzcH/UCQPs856roF
+ 3A6E4ojDUs3JwdXGCJa9u+9kBWBjloRvpJUdZBOKaUcKfjBkzUSYPnPfxlqp2vE1tCmqizF
+ meWvvVUDB1eJdesIhYlwQ/NU+j/zoh6nVedsRlzjBf0tYmvWIuCIRT7wmulG6OFyCFvMlRz
+ aWY8UU8yrgQnsV5MbithxGA+G+q9oY3xoa8bJcTYguv4I8iPosP6B33gEEnD6BKGvgOhzsF
+ vGRwEXgm8vE7EAKYCHOKl1rbPXkVp108qfjTIBiUPdeeLvst9KgHiwwdsiLQ==
+ARC-Authentication-Results: i=1; list.example;
+ arc=none;
+ spf=pass;
+ dkim=pass;
+ dmarc=pass
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=shop.example;
+ i=@shop.example; q=dns/txt; s=s1; t=1798402183; h=from : to : subject
+ : date : message-id; bh=wlVZuUSBSiEO4loesb8sx8U03WCmvjxYSfmOAniQoPk=;
+ b=aMCldP5VjRVwLelVfQH9yp8zCyEVlzQtMFdhs+1dbw3xKEOGJSFOUapdnqY8Zvx7bSOxc
+ P0GRkfGfXyPVLXm+c2k8TNSIIdn4bbcPdMG+cRzXijeZ/iou8Rt+qbsqMX8iixeSrJ+3adj
+ 5Tjp3KL00Fy2PBkMVQuYNObHcTTYQzq++HTZxHUAEHDoFGIZCT9bINhiSxdgqMmRTrNdmbz
+ y0RhpxNuNF7GE7LiQbegJ1tM/X8w/GoEIlCxJi+JXFhfP5bV9YF/CJf/SoXc6+YQiEgGXtA
+ T8Hr/gYCj2kIXrDEzn9wQIKy7V5sL8TrU03bHVGxwk0UqbpfvfuhfRM8rkKg==
+From: "Shop" <orders@shop.example>
+To: You <you@receiver.example>
+Subject: Your order
+Date: Mon, 01 Dec 2025 10:00:00 +0000
+Message-ID: <1@shop.example>
+
+Hello,
+
+your order is on its way.

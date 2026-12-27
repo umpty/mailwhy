@@ -1,0 +1,18 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       permerror shop.example: the record has a mistake in ipv4:192.0.2.10
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     SPF of shop.example fails: the record has a mistake in ipv4:192.0.2.10.
+Fix       The TXT record at shop.example becomes:
+
+          v=spf1 ip4:192.0.2.10 -all
+
+          It comes in place of:
+            v=spf1 ipv4:192.0.2.10 \u{2013}all
+Checked   With this record in DNS this message passes DMARC.

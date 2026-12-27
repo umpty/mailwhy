@@ -1,0 +1,15 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.99 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       fail      shop.example: by -all
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     192.0.2.99 passed the message on, and may not send for shop.example.
+          An earlier step names 192.0.2.10, which may. That step is not proven.
+Fix       Sign with DKIM for shop.example: a signature survives forwarding, SPF does not.
+          Do not add the forwarding server to the SPF record.
+Note      192.0.2.99 has no host name in DNS, and Gmail and others ask for one.

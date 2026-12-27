@@ -1,0 +1,25 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       permerror shop.example: the record needs more than 10 DNS lookups
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     SPF of shop.example fails: the record needs more than 10 DNS lookups.
+Fix       Remove what you do not use, down to 10 lookups.
+          Which of these you still need cannot be known from one message.
+           11  lookups in all
+            1  a:h0.shop.example
+            1  a:h1.shop.example
+            1  a:h2.shop.example
+            1  a:h3.shop.example
+            1  a:h4.shop.example
+            1  a:h5.shop.example
+            1  a:h6.shop.example
+            1  a:h7.shop.example
+            1  a:h8.shop.example
+            1  a:h9.shop.example
+            1  a:h10.shop.example

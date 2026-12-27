@@ -1,0 +1,13 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    203.0.113.5 (mail.list.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       pass      list.example, which does not count for this From: by ip4:203.0.113.5
+DKIM      pass      shop.example, selector s1
+ARC       pass      list.example, second.example, of which the first found arc=none spf=pass dkim=pass dmarc=pass
+DMARC     pass      shop.example asks for p=reject, proven by DKIM of shop.example
+
+Result    shop.example is proven, by DKIM of shop.example.
+Note      Mail that passes can still be seen as spam, for its content or the reputation of its server.

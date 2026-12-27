@@ -1,0 +1,6 @@
+[default.extend-words]
+ba = "ba"
+helo = "helo"
+
+[files]
+extend-exclude = ["tests/messages/", "tests/cli/snapshots/"]

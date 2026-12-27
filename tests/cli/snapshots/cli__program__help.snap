@@ -1,0 +1,36 @@
+---
+source: tests/cli/program.rs
+expression: out(&help)
+---
+Reads one received message and shows why it was not trusted, with the DNS record that fixes it
+
+Usage: mailwhy [OPTIONS] <FILE|--domain <NAME>|--man|--completions <SHELL>>
+
+Arguments:
+  [FILE]  The message as it was received (.eml), or - for standard input
+
+Options:
+      --domain <NAME>            Show the SPF and DMARC records of a domain, without a message
+      --client <ADDRESS>         The address that handed the message to the receiver
+      --helo <NAME>              The name that this server gave in HELO
+      --sender <ADDRESS>         The envelope sender, or <> when it was empty
+      --reveal-sender            Let name servers see the envelope sender before the @, when an SPF record asks for it
+      --server <ADDRESS[:PORT]>  Ask this name server instead of the ones of the system
+      --dns <FILE>               Take the DNS answers from a file and ask nothing
+      --save-dns <FILE>          Write the DNS answers to a new file, for --dns
+      --json                     Print one JSON object
+      --man                      Print the manual page
+      --completions <SHELL>      Print a completion script [possible values: bash, elvish, fish, powershell, zsh]
+  -h, --help                     Print help
+  -V, --version                  Print version
+
+Exit codes:
+  0  the domain in From is proven, or the records of --domain have no mistake
+  1  it is not proven, or a record has a mistake
+  2  wrong usage
+  3  the check could not be finished
+
+Only questions to name servers leave this machine. They hold the domains of the message.
+
+Example:
+  mailwhy message.eml

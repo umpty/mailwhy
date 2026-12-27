@@ -1,0 +1,21 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.99 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       fail      shop.example: by -all
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     The SPF record of shop.example does not allow 192.0.2.99.
+Fix       Only if 192.0.2.99 is a server of yours or of a provider you use.
+          If it is not, this message is forged and has to fail.
+          The TXT record at shop.example becomes:
+
+          v=spf1 ip4:192.0.2.10 ip4:192.0.2.99 -all
+
+          It comes in place of:
+            v=spf1 ip4:192.0.2.10 -all
+Checked   With this record in DNS this message passes DMARC.
+Note      192.0.2.99 has no host name in DNS, and Gmail and others ask for one.

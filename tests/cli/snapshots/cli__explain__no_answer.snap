@@ -1,0 +1,12 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       unknown   shop.example: the name server failed (ServFail)
+DKIM      unknown   shop.example, selector s1: the key could not be looked up: no name server answered
+DMARC     unknown   shop.example asks for p=reject
+
+Cause     Not known: a check that decides could not be made.
+Note      Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC fail.

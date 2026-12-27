@@ -1,0 +1,13 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       none      shop.example has no SPF record
+DKIM      fail      shop.example, selector s1: the key in DNS is cut off after 177 of 294 bytes
+DMARC     fail      shop.example asks for p=reject
+
+Cause     The signature of shop.example fails: the key in DNS is cut off after 177 of 294 bytes.
+Fix       Publish the key of the server that signs at s1._domainkey.shop.example.
+          Copy the record from that server or provider. The message does not have it.

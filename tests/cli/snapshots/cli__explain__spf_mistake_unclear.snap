@@ -1,0 +1,12 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       permerror shop.example: the record has a mistake in something:else
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     SPF of shop.example fails: the record has a mistake in something:else.
+Fix       Correct something:else in the SPF record at shop.example.

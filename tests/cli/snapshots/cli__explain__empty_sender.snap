@@ -1,0 +1,19 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    192.0.2.10 (mail.shop.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       none      mail.shop.example (HELO, as the envelope sender is empty) has no SPF record
+DKIM      none      the message has no signature
+DMARC     fail      shop.example asks for p=reject
+
+Cause     mail.shop.example has no SPF record, and no signature proves the message.
+Fix       Only if 192.0.2.10 is a server of yours or of a provider you use.
+          If it is not, this message is forged and has to fail.
+          The TXT record at mail.shop.example becomes:
+
+          v=spf1 ip4:192.0.2.10 ~all
+
+          This domain had no SPF record. Add every other server that sends for it too.
+Checked   With this record in DNS this message passes DMARC.

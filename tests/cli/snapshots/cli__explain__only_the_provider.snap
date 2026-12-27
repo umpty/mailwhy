@@ -1,0 +1,13 @@
+---
+source: tests/cli/explain.rs
+expression: "text::render(&case.report())"
+---
+From      shop.example
+Client    198.51.100.20 (out.provider.example), according to mx.receiver.example, 2025-12-01 10:00 UTC
+SPF       pass      bounce.provider.example, which does not count for this From: by ip4:198.51.100.0/24
+DKIM      pass      provider.example, selector p1, which does not count for this From
+DMARC     fail      shop.example asks for p=reject
+
+Cause     Only bounce.provider.example and provider.example are proven, and not shop.example.
+Fix       If the message is yours, let the provider that sent it sign for shop.example.
+          It gives you a record with a selector and a key, which this message does not have.

@@ -1,0 +1,68 @@
+---
+source: tests/cli/explain.rs
+expression: "serde_json::to_string_pretty(&value).unwrap()"
+---
+{
+  "arc": {
+    "reason": "signature 2: the body changed after signing",
+    "result": "fail",
+    "sealers": [
+      "list.example",
+      "second.example"
+    ]
+  },
+  "cause": "signature",
+  "client": {
+    "according_to": "mx.receiver.example",
+    "address": "203.0.113.5",
+    "arrived": "2025-12-01T10:00:05Z",
+    "given": false,
+    "helo": "mail.list.example",
+    "host": "mail.list.example",
+    "reverse": "pass"
+  },
+  "dkim": [
+    {
+      "bits": null,
+      "counts": false,
+      "domain": "shop.example",
+      "reason": "the body changed after signing",
+      "record": null,
+      "result": "fail",
+      "selector": "s1"
+    }
+  ],
+  "dmarc": {
+    "domain": "shop.example",
+    "organization": "shop.example",
+    "policy": "reject",
+    "reason": "shop.example asks for p=reject",
+    "record": "v=DMARC1; p=reject; rua=mailto:reports@shop.example",
+    "result": "fail",
+    "testing": false
+  },
+  "envelope": "list.example",
+  "explanation": [
+    "The signature of shop.example fails: the body changed after signing."
+  ],
+  "fix": null,
+  "from": "shop.example",
+  "notes": [],
+  "receiver": null,
+  "result": "fail",
+  "spf": {
+    "counts": false,
+    "domain": "list.example",
+    "lookups": 0,
+    "reason": null,
+    "record": "v=spf1 ip4:203.0.113.5 -all",
+    "result": "pass",
+    "term": "ip4:203.0.113.5"
+  },
+  "steps": [
+    "A server on the way, or the program that saved the file, changed the message.",
+    "No DNS record repairs that. It has to pass messages on unchanged, or send them",
+    "in its own name."
+  ],
+  "unknown": false
+}
