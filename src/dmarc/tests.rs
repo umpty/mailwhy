@@ -122,6 +122,14 @@ fn chooses_the_policy() {
         Some(Policy::None)
     );
     assert_eq!(policy("_dmarc.a.example TXT v=DMARC1", "a.example"), None);
+    let capitals = "_dmarc.a.example TXT v=DMARC1; p=REJECT; ADKIM=s";
+    let checked = run(capitals, "a.example", &[(By::Dkim, "x.a.example")]);
+    assert_eq!(checked.outcome, Outcome::Pass);
+    assert_eq!(policy(capitals, "a.example"), Some(Policy::Reject));
+    assert_eq!(
+        policy("_dmarc.a.example TXT v=DMARC1; P=reject", "a.example"),
+        None
+    );
 }
 
 /// The names of RFC 9989, 4.10.

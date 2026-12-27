@@ -112,6 +112,7 @@ fn asks_a_name_server_and_records_the_answers() {
     assert_eq!(found(&again), found(&live));
     assert!(out(&live).contains("DNS was asked now"));
     assert!(out(&again).contains("DNS itself was not asked"));
+    assert!(!out(&again).contains("DNS was asked now"));
 }
 
 #[test]
