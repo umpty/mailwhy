@@ -212,7 +212,7 @@ pub fn cause(report: &Report) -> Vec<String> {
             "Nothing proves that the message comes from {from}."
         )],
         Cause::OpenRecord => vec![format!(
-            "SPF passes only because the record lets everybody send, which proves nothing about {from}."
+            "The SPF record lets everybody send, which proves nothing about {from}. It has to change."
         )],
         Cause::Unknown => vec!["Not known: a check that decides could not be made.".into()],
     }
@@ -474,21 +474,26 @@ pub fn note_text(note: &Note) -> String {
         Note::NoArrival => {
             "The message does not show when it arrived. It was checked as if that was now.".into()
         }
-        Note::UncertainClient(candidates) => {
+        Note::UncertainClient(candidates, unseen) => {
             let which = match candidates.as_slice() {
                 [] => "No field that is certain names an address.".to_owned(),
-                [one] => format!("It can be {one}, if your receiver wrote the line with it."),
-                [first, more @ ..] => {
-                    const SHOWN: usize = 3;
+                [one] => format!("It can be {one}, only if your receiver wrote the line with it."),
+                more => {
+                    const SHOWN: usize = 4;
                     let shown: Vec<String> = more.iter().take(SHOWN).map(ToString::to_string).collect();
                     format!(
-                        "It can be {first}, or one of these if your receiver wrote the line: {}{}.",
+                        "A stranger can have written each of these: {}{}. Use one only if your receiver wrote the line with it.",
                         shown.join(", "),
                         if more.len() > SHOWN { " and more below" } else { "" }
                     )
                 }
             };
-            format!("Which server handed the message over is not certain. {which}")
+            let log = if *unseen {
+                " The right address may not be in the message at all. Then it stands in the log of the mail server."
+            } else {
+                ""
+            };
+            format!("Which server handed the message over is not certain. {which}{log}")
         }
         Note::Recorded => "The DNS answers come from a file. DNS itself was not asked.".into(),
         Note::NotTheWholeStory => {

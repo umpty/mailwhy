@@ -292,3 +292,230 @@ fn results_below_an_uncertain_line_are_not_those_of_the_receiver() {
     let found = route(head);
     assert!(found.claims.is_none() && found.not_believed);
 }
+
+const REAL: &str = "192.0.2.10";
+const MADE_UP: &str = "198.51.100.77";
+
+/// What a stranger writes below the lines of the receiver: a line for every name that it can guess,
+/// and a note in the name of the receiver.
+fn forged_below(head: &str, by: &str) -> String {
+    format!(
+        "{head}\nReceived-SPF: pass client-ip={MADE_UP}\n\
+         Received: from mail.shop.example (mail.shop.example [{MADE_UP}]) by {by} with ESMTPS id 9; Mon, 1 Dec 2025 09:00:00 +0000\n\
+         Received: from mail.shop.example (mail.shop.example [{MADE_UP}]) by nonsense.example with ESMTP id 8; Mon, 1 Dec 2025 08:00:00 +0000"
+    )
+}
+
+/// The heads of nineteen set-ups, with the client that is found.
+fn set_ups() -> Vec<(&'static str, String, Option<&'static str>)> {
+    let google = "Received: by 2002:a05:7010:1::1 with SMTP id a1csp1;
+        Mon, 1 Dec 2025 02:00:06 -0800 (PST)
+Received: from mail.shop.example (mail.shop.example. [192.0.2.10])
+        by mx.google.com with ESMTPS id a1si1.1.2025.12.01.02.00.05
+        for <you@receiver.example>
+        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);
+        Mon, 01 Dec 2025 02:00:05 -0800 (PST)";
+    let google_two = "Received: by 2002:a05:6a00:1::1 with SMTP id q1csp2;
+        Mon, 1 Dec 2025 02:00:07 -0800 (PST)
+Received: by 2002:a67:1::1 with SMTP id s1mr3;
+        Mon, 01 Dec 2025 02:00:06 -0800 (PST)
+Received: from mail.shop.example (mail.shop.example. [192.0.2.10])
+        by mx.google.com with ESMTPS id a1si2.1.2025.12.01.02.00.05
+        for <you@receiver.example>; Mon, 01 Dec 2025 02:00:05 -0800 (PST)";
+    let microsoft = "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by
+ VI1PR01.eurprd01.prod.outlook.com with HTTPS; Mon, 1 Dec 2025 10:00:09 +0000
+Received: from DB1PEPF01.eurprd01.prod.outlook.com (2603:10a6:10:1:cafe::1d) by
+ AM0PR01.outlook.office365.com (2603:10a6:208::1) with Microsoft SMTP Server
+ (version=TLS1_2) id 15.20.1.1 via Frontend Transport; Mon, 1 Dec 2025 10:00:07 +0000
+Received-SPF: Pass (protection.outlook.com: domain of shop.example designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; helo=mail.shop.example
+Received: from mail.shop.example (192.0.2.10) by
+ DB1PEPF01.mail.protection.outlook.com (10.167.242.42) with Microsoft SMTP
+ Server (version=TLS1_3) id 15.20.1.1 via Frontend Transport; Mon, 1 Dec 2025
+ 10:00:05 +0000";
+    vec![
+        ("gmail", google.into(), Some(REAL)),
+        ("gmail, two inner steps", google_two.into(), Some(REAL)),
+        ("outlook 365", microsoft.into(), Some(REAL)),
+        (
+            "postfix",
+            "Received: from mail.shop.example (mail.shop.example [192.0.2.10]) (using TLSv1.3 with cipher X (256/256 bits))
+ (No client certificate requested) by mx.receiver.example (Postfix) with ESMTPS id 2
+ for <you@receiver.example>; Mon, 1 Dec 2025 10:00:05 +0000 (UTC)".into(),
+            Some(REAL),
+        ),
+        (
+            "postfix with dovecot",
+            "Received: from mx.receiver.example ([unix:socket]) by mx.receiver.example (Dovecot) with LMTP id x1 for <you@receiver.example>; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by mx.receiver.example (Postfix) with ESMTPS id 2; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            Some(REAL),
+        ),
+        (
+            "exim in cpanel",
+            "Received: from mail.shop.example ([192.0.2.10]:41234 helo=mail.shop.example)
+ by server.receiver.example with esmtps (TLS1.2) tls TLS_ECDHE (Exim 4.96)
+ (envelope-from <bounce@shop.example>) id 1abc-0001-Zx for you@receiver.example; Mon, 01 Dec 2025 10:00:05 +0000".into(),
+            Some(REAL),
+        ),
+        (
+            "gmx",
+            "Received: from mail.shop.example ([192.0.2.10]) by mx-ha.gmx.example (mxgmx105 [212.227.17.5]) with ESMTPS (Nemesis) id 1M3 for <you@gmx.example>; Mon, 1 Dec 2025 10:00:05 +0100".into(),
+            Some(REAL),
+        ),
+        (
+            "proton",
+            "Received: from mail.shop.example (mail.shop.example [192.0.2.10]) (using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits))
+ (No client certificate requested) by mailin.proton.example (Postfix) with ESMTPS id 4abc; Mon, 1 Dec 2025 10:00:05 +0000 (UTC)".into(),
+            Some(REAL),
+        ),
+        (
+            "cloud filter",
+            "Received: from filter7.cloudfilter.example (filter7.cloudfilter.example [198.51.100.7]) by mx.receiver.example (Postfix) with ESMTPS id 3; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by filter7.cloudfilter.example with ESMTP id 2; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            Some("198.51.100.7"),
+        ),
+        (
+            "mailing list",
+            "Received: from lists.list.example (lists.list.example [198.51.100.30]) by mx.receiver.example (Postfix) with ESMTPS id 3; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by lists.list.example (Postfix) with ESMTPS id 2; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            Some("198.51.100.30"),
+        ),
+        (
+            "yahoo",
+            "Received: from 10.197.33.12 by atlas.mail.yahoo.example with HTTPS; Mon, 01 Dec 2025 10:00:06 +0000
+Received: from 192.0.2.10 (EHLO mail.shop.example) by 10.197.33.12 with SMTPs (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256); Mon, 01 Dec 2025 10:00:05 +0000".into(),
+            Some(REAL),
+        ),
+    ]
+}
+
+/// Set-ups in which the client is not certain.
+fn unclear_set_ups() -> Vec<(&'static str, String, Option<&'static str>)> {
+    vec![
+        (
+            "amavis on localhost",
+            "Received: from localhost (localhost [127.0.0.1]) by mx.receiver.example (Postfix) with ESMTP id 5; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by mx.receiver.example (Postfix) with ESMTP id 4; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "fastmail",
+            "Received: from compute3.internal (compute3.nyi.internal [10.202.2.43]) by sloti1.internal (Cyrus 3.9) with LMTPA; Mon, 01 Dec 2025 10:00:07 +0000
+Received: from mailfrontend1.nyi.internal ([10.202.2.162]) by compute3.internal (MEProxy); Mon, 01 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by mailfrontend1.nyi.internal (Postfix) with ESMTPS id 3; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "exchange in the office",
+            "Received: from EX01.corp.receiver.example (10.1.1.5) by EX02.corp.receiver.example (10.1.1.6) with Microsoft SMTP Server (TLS) id 15.1.2; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (192.0.2.10) by EX01.corp.receiver.example (10.1.1.5) with Microsoft SMTP Server (TLS) id 15.1.2; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "fetchmail",
+            "Received: from imap.provider.example [203.0.113.50] by localhost (fetchmail-6.4.37 polling imap.provider.example account u) for <u@localhost> (single-drop); Mon, 01 Dec 2025 10:00:07 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by mx.provider.example (Postfix) with ESMTPS id 5; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            Some(REAL),
+        ),
+        (
+            "own mail server in front",
+            "Received: from front.receiver.example (front.receiver.example [10.0.0.5]) by mx.receiver.example (Postfix) with ESMTP id 1; Mon, 1 Dec 2025 10:00:06 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by front.receiver.example (Postfix) with ESMTPS id 0; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "docker",
+            "Received: from mail.shop.example (unknown [172.17.0.1]) by mx.receiver.example (Postfix) with ESMTP id 1; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "load balancer",
+            "Received: from mail.shop.example (lb.receiver.example [10.9.9.9]) by mx.receiver.example (Postfix) with ESMTP id 1; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            None,
+        ),
+        (
+            "getmail",
+            "Received: from pop.provider.example (pop.provider.example [203.0.113.50]) by localhost.localdomain with POP3 (getmail 6.18) id 7; Mon, 01 Dec 2025 10:00:07 +0000
+Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by mx.provider.example (Postfix) with ESMTPS id 5; Mon, 1 Dec 2025 10:00:05 +0000".into(),
+            Some(REAL),
+        ),
+    ]
+}
+
+#[test]
+fn every_set_up_is_read_right_and_not_fooled() {
+    let mut set_ups = set_ups();
+    set_ups.extend(unclear_set_ups());
+    assert_eq!(set_ups.len(), 19);
+    for (name, head, expected) in set_ups {
+        assert_eq!(client(&head).as_deref(), expected, "{name}, honest");
+        for by in [
+            "mx.receiver.example",
+            "mx.provider.example",
+            "mx.google.com",
+        ] {
+            let forged = forged_below(&head, by);
+            assert_eq!(
+                client(&forged).as_deref(),
+                expected,
+                "{name}, forged below {by}"
+            );
+        }
+    }
+}
+
+/// The message began on the receiver's own machine, so nothing below the line was written by
+/// another server.
+#[test]
+fn a_message_that_began_here_has_no_client_whatever_stands_below() {
+    for (name, top) in [
+        (
+            "postfix, local user",
+            "Received: by mx.receiver.example (Postfix, from userid 33) id DD6EB24733B; Mon, 1 Dec 2025 10:00:06 +0000",
+        ),
+        (
+            "qmail, local user",
+            "Received: (qmail 4711 invoked by uid 33); 1 Dec 2025 10:00:06 -0000",
+        ),
+        (
+            "sendmail, local user",
+            "Received: (from www@localhost) by mx.receiver.example (8.15.2/8.15.2/Submit) id 5B1A; Mon, 1 Dec 2025 10:00:06 +0000",
+        ),
+        (
+            "no from at all",
+            "Received: by mx.other.example with SMTP id 5; Mon, 1 Dec 2025 10:00:06 +0000",
+        ),
+        (
+            "exim, local user",
+            "Received: from www-data by mx.receiver.example with local (Exim 4.96) (envelope-from <www-data@mx.receiver.example>) id 1x; Mon, 1 Dec 2025 10:00:06 +0000",
+        ),
+    ] {
+        let head = forged_below(top, "mx.receiver.example");
+        let route = route(&head);
+        assert_eq!(route.border.client, None, "{name}");
+        assert!(
+            route
+                .border
+                .candidates
+                .iter()
+                .all(|address| address.to_string() != MADE_UP)
+                || name.starts_with("exim"),
+            "{name}"
+        );
+    }
+}
+
+/// A line of Exchange Online that stands between two of its own servers is passed over only when
+/// the line below it is from the server that it came from. The client cannot know that name.
+#[test]
+fn a_forged_line_below_an_inner_step_of_microsoft_is_not_believed() {
+    let inner = "Received: from DB1PEPF0003.eurprd03.prod.outlook.com (2603:10a6:10:1:cafe::1d) by VI1PR03.eurprd03.prod.outlook.com with HTTPS; Mon, 1 Dec 2025 10:00:09 +0000";
+    let forged = format!(
+        "{inner}\nReceived-SPF: pass client-ip={REAL}\nReceived: from mail.shop.example ({REAL}) by nonsense.example with ESMTP; Mon, 1 Dec 2025 10:00:05 +0000"
+    );
+    assert_eq!(client(&forged), None);
+    let same_name = forged.replace(
+        "nonsense.example",
+        "DB1PEPF0003.mail.protection.outlook.com",
+    );
+    assert_eq!(client(&same_name).as_deref(), Some(REAL));
+}

@@ -512,3 +512,94 @@ fn a_name_that_is_not_known_decides_nothing() {
     let shown = show(&make("evil.example (unknown [203.0.113.66])"));
     assert_eq!(shown.code, Some(1), "{}", shown.text);
 }
+
+/// A record that answers the same for every client lets everybody send, whatever macros and
+/// records it goes through. It is wrong first, and nothing is proposed that keeps it open.
+#[test]
+fn a_record_that_lets_everybody_by_a_macro_is_wrong_first() {
+    for (record, names) in [
+        (
+            "v=spf1 exists:%{o}.x.shop.example -all",
+            "shop.example.x.shop.example A 127.0.0.2\n",
+        ),
+        (
+            "v=spf1 exists:%{v}.x.shop.example -all",
+            "in-addr.x.shop.example A 127.0.0.2\n",
+        ),
+        (
+            "v=spf1 exists:%{h}.x.shop.example -all",
+            "shop.example.x.shop.example A 127.0.0.2\n",
+        ),
+        (
+            "v=spf1 include:%{o}.inc.shop.example -all",
+            "shop.example.inc.shop.example TXT v=spf1 +all\n",
+        ),
+        (
+            "v=spf1 include:list.shop.example -all",
+            "list.shop.example TXT v=spf1 exists:%{o}.x.shop.example -all\nshop.example.x.shop.example A 127.0.0.2\n",
+        ),
+        (
+            "v=spf1 -ip4:203.0.113.66 exists:%{o}.x.shop.example -all",
+            "shop.example.x.shop.example A 127.0.0.2\n",
+        ),
+    ] {
+        let mut case = evil("").record(SPF, &[record]);
+        case.dns += names;
+        let shown = show(&case);
+        assert_eq!(shown.code, Some(1), "{record}: {}", shown.text);
+        assert_eq!(
+            shown.json["cause"], "open-record",
+            "{record}: {}",
+            shown.text
+        );
+        assert_eq!(shown.json["fix"], Value::Null, "{record}: {}", shown.text);
+        assert!(
+            !shown.text.contains("is proven"),
+            "{record}: {}",
+            shown.text
+        );
+        let first = shown.text.find("Cause").expect("a cause");
+        assert!(
+            shown.text[first..].starts_with("Cause     The SPF record lets everybody send"),
+            "{record}: {}",
+            shown.text
+        );
+
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("names").display().to_string();
+        std::fs::write(&file, format!("* !nxdomain\n{}", case.dns)).unwrap();
+        let domain = super::run(&["--domain", SPF, "--dns", &file]);
+        assert_eq!(domain.status.code(), Some(1), "{record}: {}", out(&domain));
+        assert!(
+            out(&domain).contains("it lets everybody send"),
+            "{record}: {}",
+            out(&domain)
+        );
+    }
+}
+
+/// A record that goes in front of a refusal of the owner says so.
+#[test]
+fn a_repair_names_the_refusal_that_it_overrules() {
+    let shown = show(&evil("").record(SPF, &["v=spf1 -ip4:203.0.113.66 ip4:192.0.2.10 -all"]));
+    assert_eq!(
+        shown.json["fix"]["overrules"], "-ip4:203.0.113.66",
+        "{}",
+        shown.text
+    );
+    assert!(
+        shown
+            .text
+            .contains("It overrules -ip4:203.0.113.66, which refuses this server now."),
+        "{}",
+        shown.text
+    );
+    assert_condition(&shown, "refusal");
+    let plain = show(&evil("").record(SPF, &["v=spf1 ip4:192.0.2.10 -all"]));
+    assert_eq!(
+        plain.json["fix"]["overrules"],
+        Value::Null,
+        "{}",
+        plain.text
+    );
+}

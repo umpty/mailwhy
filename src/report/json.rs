@@ -177,6 +177,7 @@ fn fix(fix: &Fix) -> Value {
         "value": fix.text(),
         "strings": fix.pieces(),
         "leaves_out": fix.leaves_out(),
+        "overrules": fix.overrules(),
         "replaces": fix.replaces(),
         "found_at": fix.elsewhere(),
         "only_if_known": match fix.condition() {

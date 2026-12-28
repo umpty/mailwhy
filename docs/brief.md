@@ -32,7 +32,7 @@ The first two were run in a container without a network on 2026-12-28, against a
 
 1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place. It is shown only when the message passes, when DNS accepts it at that name, when it does not let everybody send, and with what has to be true about the message first. A worker makes 5,000 messages every week and puts the 1,700 records or so that come out of them in place. It fails when NSD, a real name server, does not take one of them, or when mailauth refuses the message.
 2. **The cause, not the result.** An RSA signature gives back the hash that was signed. So it tells a wrong key from a changed message, and finds the lines, the subject tag or the field that were added by taking them away again.
-3. **Nothing leaves the machine** but questions to name servers, and those hold only domains.
+3. **Nothing leaves the machine** but questions to name servers, and those hold the domains of the message and the address of the server that handed it over, never a mail address, a subject or a text.
 
 ## Stack
 

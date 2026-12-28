@@ -484,7 +484,39 @@ pub fn allows_everybody(domain: &str, text: &str, dns: &dyn Dns) -> bool {
     const MOST_SIX: u64 = 1 << 52;
     let mut count = Count::new(dns);
     count.record(domain, text, &mut |_, _| {});
-    count.everybody || covered(&mut count.four) > MOST_FOUR || covered(&mut count.six) > MOST_SIX
+    count.everybody
+        || covered(&mut count.four) > MOST_FOUR
+        || covered(&mut count.six) > MOST_SIX
+        || passes_strangers(domain, text, dns)
+}
+
+/// Addresses that no mail server has: in a block that is kept back, or not given out. A record that
+/// lets one of them send, whatever the macros and the records it refers to do, lets everybody send.
+const NOBODY: [&str; 5] = [
+    "240.13.57.99",
+    "198.19.201.5",
+    "255.77.88.99",
+    "3fff:abc:1::7",
+    "100:0:0:1::9",
+];
+
+/// Asks the record the way a receiver would for addresses that nobody uses, with the domain of
+/// the sender as the name that the client gave itself, as a stranger can choose it.
+fn passes_strangers(domain: &str, text: &str, dns: &dyn Dns) -> bool {
+    let changed = crate::dns::Changed {
+        source: dns,
+        name: domain,
+        texts: vec![text.as_bytes().to_vec()],
+    };
+    NOBODY.iter().any(|address| {
+        let sender = Sender {
+            address: address.parse().expect("an address"),
+            helo: Some(domain),
+            local: Some("postmaster"),
+            domain,
+        };
+        check(&sender, &changed).outcome == Outcome::Pass
+    })
 }
 
 /// How much a list of ranges covers together. The end of a range is the first place after it.

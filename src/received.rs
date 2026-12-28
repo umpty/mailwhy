@@ -20,8 +20,15 @@ pub struct Hop {
     pub by: Option<String>,
     /// Somebody handed the message over. Without this the server passed it on to itself.
     pub handed: bool,
-    /// It came by LMTP, which only the servers of one receiver speak to each other (RFC 2033).
+    /// It came by LMTP, POP3 or IMAP, or was fetched by a program of the receiver's own side. Such a
+    /// step happens inside one receiver (RFC 2033).
     pub delivered: bool,
+    /// The message began at this server: a local user or a local program wrote it.
+    pub began: bool,
+    /// The address that stands as the server, when `by` is an address and not a name.
+    pub by_address: Option<IpAddr>,
+    /// An address as the first word after `from`, without a comment that shows what the server found.
+    pub from_address: Option<IpAddr>,
     pub date: Option<Timestamp>,
 }
 
@@ -68,22 +75,31 @@ impl Hop {
                         from.push(word);
                     } else if clause.eq_ignore_ascii_case("by") && value_follows {
                         hop.by = name::domain(word);
+                        hop.by_address = bracketed(word).or_else(|| number(word));
                     } else if clause.eq_ignore_ascii_case("with") && value_follows {
-                        hop.delivered = word.to_ascii_uppercase().starts_with("LMTP");
+                        let protocol = word.to_ascii_uppercase();
+                        hop.delivered = ["LMTP", "POP3", "IMAP"]
+                            .iter()
+                            .any(|start| protocol.starts_with(start));
                     }
                     value_follows = false;
                 }
                 Token::Comment(comment) if clause.eq_ignore_ascii_case("from") => {
                     comments.push(comment);
                 }
-                Token::Comment(_) => {}
+                Token::Comment(comment) => {
+                    hop.began |= begins_here(comment);
+                    hop.delivered |= fetches(comment);
+                }
             }
         }
         hop.handed = seen.iter().any(|name| name == "from");
+        hop.from_address = from.first().and_then(|word| number(word));
         if doubled {
             // The client may have written a part of this line itself.
             return Self {
                 handed: true,
+                began: hop.began,
                 date: hop.date,
                 ..Self::default()
             };
@@ -122,6 +138,23 @@ impl Hop {
             self.helo = name::domain(first);
         }
     }
+}
+
+/// Servers write down that a message began on the machine itself, for a local user or program.
+fn begins_here(comment: &str) -> bool {
+    let comment = comment.to_ascii_lowercase();
+    comment.contains("from userid")
+        || comment.contains("invoked by uid")
+        || comment.contains("invoked for bounce")
+        || comment
+            .strip_prefix("from ")
+            .is_some_and(|rest| rest.contains('@'))
+}
+
+/// Programs that fetch mail from another server and write it to a mailbox of their own.
+fn fetches(comment: &str) -> bool {
+    let comment = comment.trim_start().to_ascii_lowercase();
+    comment.starts_with("fetchmail") || comment.starts_with("getmail")
 }
 
 fn found_name(word: &str) -> Option<String> {

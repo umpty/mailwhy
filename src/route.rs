@@ -38,9 +38,11 @@ pub struct Border {
     pub given: bool,
     /// Steps between servers of the receiver itself that were passed over.
     pub inside: usize,
-    /// Addresses that may be the client, when it is not certain which one is. Anybody can have
-    /// written all but the first.
+    /// Addresses that may be the client, when it is not certain which one is. A stranger can have
+    /// written any of them.
     pub candidates: Vec<IpAddr>,
+    /// The line that decides shows no public address, so the right one may not be in the message.
+    pub unseen: bool,
 }
 
 pub struct Route {
@@ -64,7 +66,8 @@ pub fn find(message: &Message, given: &Given) -> Route {
         .filter(|(_, field)| field.is("Received"))
         .map(|(index, field)| (index, Hop::parse(&field.text())))
         .collect();
-    let first = first_from_outside(message, &hops);
+    let walked = first_from_outside(message, &hops);
+    let first = walked.at.map(|at| (at, walked.certain));
     let given_at = given
         .client
         .and_then(|client| hops.iter().position(|(_, hop)| hop.address == Some(client)));
@@ -99,9 +102,13 @@ pub fn find(message: &Message, given: &Given) -> Route {
         given: given.client.is_some(),
         inside: at.unwrap_or(0),
         candidates: match at {
-            Some(at) if !certain && given.client.is_none() => public(at),
+            Some(at) if !certain && given.client.is_none() && walked.offer => public(at),
             _ => Vec::new(),
         },
+        unseen: at.is_some()
+            && !certain
+            && given.client.is_none()
+            && hop.is_none_or(|hop| hop.address.is_none_or(|address| !name::is_public(address))),
     };
     if given_at.is_none() && given.client.is_some() {
         border.client = given.client;
@@ -131,32 +138,116 @@ pub fn find(message: &Message, given: &Given) -> Route {
     }
 }
 
+/// Where the walk down the `Received` lines ended.
+struct Walked {
+    at: Option<usize>,
+    certain: bool,
+    /// The addresses below can be offered, each with its condition.
+    offer: bool,
+}
+
+impl Walked {
+    const NOTHING: Self = Self {
+        at: None,
+        certain: false,
+        offer: false,
+    };
+
+    fn unsure(at: usize) -> Self {
+        Self {
+            at: Some(at),
+            certain: false,
+            offer: true,
+        }
+    }
+
+    fn began(at: usize) -> Self {
+        Self {
+            at: Some(at),
+            certain: false,
+            offer: false,
+        }
+    }
+}
+
 /// The first step that can be the one from outside, and whether it certainly is.
 ///
-/// Everything above it was written by the receiver. Everything below it was written by the
-/// client when it is the one, so nothing below it is ever a reason to pass it over. Only what the
-/// client cannot choose tells that a step stays inside.
-fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Option<(usize, bool)> {
+/// The line on top was written by the receiver. A line below is only believed when the line above
+/// it names its server, or when the line above is a step inside one server: LMTP, POP3, IMAP, a
+/// fetching program, or a step that has only a `by` of its own. A line that says that the message
+/// began here ends the walk. Everything else is not known: the client can have written the line.
+fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Walked {
     let mut inside_microsoft = false;
     for (at, (index, hop)) in hops.iter().enumerate() {
-        if !hop.handed || hop.delivered {
+        if hop.began {
+            return Walked::began(at);
+        }
+        let next = hops.get(at + 1).map(|(_, hop)| hop);
+        if hop.delivered {
             continue;
         }
-        if is_inside_microsoft(hop) {
-            inside_microsoft = true;
-            continue;
+        if !hop.handed {
+            if hop.by_address.is_some() || next.is_some_and(|next| same_server(hop, next)) {
+                continue;
+            }
+            return Walked::began(at);
+        }
+        let inner = is_inside_microsoft(hop) || is_inside_yahoo(hop, next);
+        if inner {
+            if next.is_some_and(|next| linked(hop, next)) {
+                inside_microsoft |= is_inside_microsoft(hop);
+                continue;
+            }
+            return if next.is_some() {
+                Walked::unsure(at + 1)
+            } else {
+                Walked::NOTHING
+            };
         }
         let Some(address) = hop.address.filter(|&address| name::is_public(address)) else {
-            return Some((at, false));
+            return Walked::unsure(at);
         };
         // A note that names this very client tells that it is the one: had the client written
         // the note itself, it would still be true.
         let noted = noted(message, *index) == Some(address);
         let alone = at + 1 == hops.len();
         let certain = noted || (!inside_microsoft && (alone || !may_be_inside(hop)));
-        return Some((at, certain));
+        return Walked {
+            at: Some(at),
+            certain,
+            offer: true,
+        };
     }
-    None
+    Walked::NOTHING
+}
+
+fn same_server(hop: &Hop, next: &Hop) -> bool {
+    matches!((&hop.by, &next.by), (Some(one), Some(other)) if one == other)
+}
+
+/// Yahoo hands a message between its own machines by their numbers: the second step is `by` the
+/// number that the first one came `from`.
+fn is_inside_yahoo(hop: &Hop, next: Option<&Hop>) -> bool {
+    hop.address.is_none()
+        && hop
+            .from_address
+            .is_some_and(|from| next.is_some_and(|next| next.by_address == Some(from)))
+}
+
+/// Whether the upper line names the server that wrote the lower one: the name that it came from is
+/// the `by` of the other, or the same machine of one provider under another of its names.
+fn linked(upper: &Hop, lower: &Hop) -> bool {
+    if let (Some(from), Some(by)) = (upper.from_address, lower.by_address) {
+        return from == by;
+    }
+    let Some(by) = &lower.by else {
+        return false;
+    };
+    let label = |name: &str| name.split('.').next().unwrap_or_default().to_owned();
+    [&upper.helo, &upper.host]
+        .into_iter()
+        .flatten()
+        .any(|name| name == by || (label(name) == label(by) && same_receiver(name, by)))
 }
 
 /// Exchange Online hands messages on between addresses that no customer can have. Mail between

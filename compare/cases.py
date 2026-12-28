@@ -91,10 +91,11 @@ class Case:
         message = self.change(message)
         if self.random.random() < 0.3:
             message = self.forward(message)
-        head, certain = self.received()
+        head, certain, forged = self.received()
         message = head.encode() + message
         return {
             "certain": certain,
+            "forged": forged,
             "given": self.random.random() < 0.5,
             "number": self.number,
             "message": base64.b64encode(message).decode(),
@@ -116,12 +117,15 @@ class Case:
             (f"Received: by 2002:a05:7010:1::1 with SMTP id 3; {DATE}\r\n{outside}", True),
             (f"Received: from {client} (EHLO {helo})\r\n by 10.1.2.3 with SMTPs; {DATE}\r\n", True),
             (
-                "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by\r\n"
+                "Received: from DB1PEPF01.eurprd01.prod.outlook.com (2603:10a6:208::1) by\r\n"
                 f" VI1PR01.eurprd01.prod.outlook.com with HTTPS; {DATE}\r\n"
                 f"Authentication-Results: spf=none (sender IP is {client}) smtp.mailfrom=x.test\r\n"
-                f"Received: from {helo} ({client}) by DB1.mail.protection.outlook.com (10.1.2.3)\r\n"
+                f"Received: from {helo} ({client}) by DB1PEPF01.mail.protection.outlook.com (10.1.2.3)\r\n"
                 f" with Microsoft SMTP Server id 15.20; {DATE}\r\n", True,
             ),
+            (f"Received: from 10.197.33.12 by atlas.receiver.test with HTTPS; {DATE}\r\n"
+             f"Received: from {client} (EHLO {helo}) by 10.197.33.12 with SMTPs; {DATE}\r\n", True),
+            (f"Received: from pop.receiver.test (pop.receiver.test [203.0.113.50]) by localhost with POP3 (getmail 6.18); {DATE}\r\n{outside}", True),
             # Not certain: a stranger can be the client in each of these.
             (f"Received: from {helo} (unknown [172.17.0.1]) by {by} (Postfix) with ESMTP; {DATE}\r\n", False),
             (f"Received: from {helo} by {by} with ESMTP; {DATE}\r\n", False),
@@ -129,15 +133,31 @@ class Case:
             (f"Received: from {helo} (vps.receiver.test [{shown}]) by {by} with ESMTP; {DATE}\r\n", False),
             (f"Received: from x([{CLIENT}]) (unknown [{shown}]) by {by} with ESMTP; {DATE}\r\n", None),
         ]
-        head, certain = self.pick(*own)
-        forged = [
+        # The message began on the receiver's own machine, or between its own servers, and what a
+        # stranger wrote below is never the client.
+        began = [
+            f"Received: by {by} (Postfix, from userid 33) id DD6EB24733B; {DATE}\r\n",
+            f"Received: (qmail 4711 invoked by uid 33); {DATE}\r\n",
+            f"Received: (from www@localhost) by {by} (8.15.2/8.15.2/Submit) id 5B1A; {DATE}\r\n",
+            f"Received: from www-data by {by} with local (Exim 4.96) id 1x; {DATE}\r\n",
+            "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by "
+            f"VI1PR01.eurprd01.prod.outlook.com with HTTPS; {DATE}\r\n"
+            f"Received-SPF: pass client-ip={CLIENT}\r\n"
+            f"Received: from {helo} ({CLIENT}) by nonsense.test with ESMTP; {DATE}\r\n",
+        ]
+        began_here = self.random.random() < 0.15
+        if began_here:
+            head, certain = self.pick(*began), False
+        else:
+            head, certain = self.pick(*own)
+        lines = [
             f"Received: from {helo} ({helo} [{CLIENT}]) by {by} (Postfix) with ESMTPS id 4; {DATE}\r\n",
             f"Received-SPF: pass client-ip={CLIENT}; helo={helo}\r\n",
             f"Authentication-Results: {by}; spf=pass (sender IP is {CLIENT}); dmarc=pass\r\n",
             f"Received: from {helo} ([10.0.0.1]) by {by} with LMTP id 5; {DATE}\r\n",
         ]
-        below = "".join(self.pick(*forged) for _ in range(self.pick(0, 1, 2, 3)))
-        return f"Return-Path: <user.name@{self.sender}>\r\n{head}{below}", certain
+        below = "".join(self.pick(*lines) for _ in range(self.pick(1, 1, 2, 3) if began_here else self.pick(0, 1, 2, 3)))
+        return f"Return-Path: <user.name@{self.sender}>\r\n{head}{below}", certain, began_here
 
     def message(self):
         lines = [
