@@ -9,6 +9,15 @@ fn corrects_the_mistakes_that_people_make() {
             "v=spf1 ip4:192.0.2.1/24 -all",
         ),
         ("v=spf1 ip4: 192.0.2.1 -all", "v=spf1 ip4:192.0.2.1 -all"),
+        (
+            "v=spf1 ip6: 2001:db8::/32 mx :a.example -all",
+            "v=spf1 ip6:2001:db8::/32 mx:a.example -all",
+        ),
+        (
+            "v=spf1 mx: include:a.example -all",
+            "v=spf1 mx include:a.example -all",
+        ),
+        ("v=spf1 a= mx -all", "v=spf1 a mx -all"),
         ("v=spf1 ip4:2001:db8::1 -all", "v=spf1 ip6:2001:db8::1 -all"),
         ("v=spf1 192.0.2.1 ~all", "v=spf1 ip4:192.0.2.1 ~all"),
         (
@@ -37,6 +46,7 @@ fn corrects_the_mistakes_that_people_make() {
     for unclear in [
         "v=spf1 something:else -all",
         "v=spf1 ip4:192.0.2 -all",
+        "v=spf1 include: mx -all",
         "no record",
     ] {
         assert_eq!(repaired(unclear), None, "{unclear}");
