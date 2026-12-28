@@ -359,11 +359,12 @@ class Case:
             include_headers=fields, length=self.random.random() < 0.15,
         )
         own = f"{selector}._domainkey.{domain}"
-        if self.random.random() < 0.1:
+        aliased = self.random.random() < 0.1
+        if aliased:
             own = self.alias(own)
         for record in self.key_record(algorithm, public, short):
             name = own
-            if self.random.random() < 0.08:
+            if not aliased and self.random.random() < 0.08:
                 name = pick(f"{name}.{domain}", f"{selector}.{domain}", f"{selector}._domainkey.{self.own}")
             self.maker.add(name, "TXT", record)
         return signature + message

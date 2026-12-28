@@ -18,8 +18,8 @@ import spf
 
 from cases import STRANGER, Maker
 from names import serve
+from zone import check, texts
 from zone import serve as load
-from zone import texts
 
 PROVEN = ("pass",)
 
@@ -170,6 +170,7 @@ def compare(cases, ours, others, show):
 
 def try_fixes(zone, cases, ours, show):
     """Puts every proposed record in place and asks the libraries whether the message passes now."""
+    check(zone, {}, "the generator")
     changed = json.loads(json.dumps(zone))
     strings = {}
     fixed = [case for case in cases if ours[case["number"]]["fix"]]

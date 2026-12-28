@@ -211,7 +211,11 @@ fn a_signature_of_a_stranger_does_not_become_a_key() {
         "{}",
         same.text
     );
-    assert!(!same.text.to_lowercase().contains("publish the"), "{}", same.text);
+    assert!(
+        !same.text.to_lowercase().contains("publish the"),
+        "{}",
+        same.text
+    );
 }
 
 /// Every advice for a message that is not proven has the condition, whatever the cause.

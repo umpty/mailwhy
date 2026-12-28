@@ -32,13 +32,18 @@ def write(zone, strings):
     return "".join(lines)
 
 
-def serve(zone, strings, address="127.0.0.2"):
+def check(zone, strings, whose):
     PLACE.mkdir(exist_ok=True)
     file = PLACE / "zone"
     file.write_text(write(zone, strings))
     checked = subprocess.run(["nsd-checkzone", ".", file], capture_output=True, text=True)
     if checked.returncode:
-        raise SystemExit(f"NSD does not take the records:\n{checked.stdout[-3000:]}{checked.stderr[-3000:]}")
+        raise SystemExit(f"NSD does not take the records of {whose}:\n{checked.stdout[-3000:]}{checked.stderr[-3000:]}")
+    return file
+
+
+def serve(zone, strings, address="127.0.0.2"):
+    file = check(zone, strings, "mailwhy")
     config = PLACE / "nsd.conf"
     config.write_text(
         f"server:\n  ip-address: {address}\n  username: \"\"\n  zonesdir: \"{PLACE}\"\n  database: \"\"\n"
