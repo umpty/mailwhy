@@ -115,6 +115,10 @@ fn large_input_does_not_take_long() {
     let signature = &own[own.find("DKIM-Signature").unwrap()..own.find("From: ").unwrap()];
     let many_lines = "line of text\n".repeat(1_000_000);
     let many_empty = "\n".repeat(4_000_000);
+    let mailbox = format!(
+        "From x Mon Dec  1 10:00:05 2025\n{own}{}",
+        ">From here\n".repeat(1_000_000)
+    );
     let started = std::time::Instant::now();
     for message in [
         own.replacen("From: ", &format!("{}From: ", signature.repeat(1000)), 1),
@@ -127,6 +131,7 @@ fn large_input_does_not_take_long() {
         ),
         own.clone() + &many_lines,
         own.clone() + &many_empty + "x\n",
+        mailbox,
     ] {
         let report = Case {
             message,

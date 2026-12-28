@@ -93,9 +93,12 @@ def main():
     options.add_argument("--cases", type=int, default=2000)
     options.add_argument("--seed", type=int, default=1)
     options.add_argument("--show", type=int, default=5)
+    options.add_argument("--only", type=int, nargs="*", help="Look only at these numbers of the seed")
     options = options.parse_args()
     maker = Maker(options.seed)
     cases = [maker.make(number) for number in range(options.cases)]
+    if options.only:
+        cases = [case for case in cases if case["number"] in options.only]
     serve(maker.zone)
     with open("/etc/resolv.conf", "w") as file:
         file.write("nameserver 127.0.0.1\n")
@@ -175,6 +178,8 @@ def try_fixes(zone, cases, ours, show):
     strings = {}
     fixed = [case for case in cases if ours[case["number"]]["fix"]]
     chosen = {}
+    # A record that let everybody pass before is not made worse by an added server.
+    before = {case["number"]: passing(ours[case["number"]]["fix"]["name"]) for case in fixed}
     for case in fixed:
         fix = ours[case["number"]]["fix"]
         entry = changed.setdefault(fix["name"], {})
@@ -208,15 +213,20 @@ def try_fixes(zone, cases, ours, show):
                 refused[name] += 1
                 if refused[name] <= show:
                     print(f"  {name} refuses {number}: {result}, {chosen[number]}")
-    everybody = [number for number, fix in chosen.items() if fix["value"].startswith("v=spf1") and lets_everybody(fix)]
+    everybody = [
+        number
+        for number, fix in chosen.items()
+        if fix["value"].startswith("v=spf1") and passing(fix["name"]) - before[number]
+    ]
     print(f"records: {len(fixed)} proposed, taken by NSD, refused by {dict(refused)}, for everybody {everybody[:show]}")
     return refused["mailauth"] + len(everybody)
 
 
-def lets_everybody(fix):
+def passing(name):
+    """The addresses that pass for any sender at this name."""
     probes = ("8.8.8.8", "77.77.77.77", "200.100.50.25", "2a00:1450::1", "2600::1")
-    sender = f"someone@{fix['name']}"
-    return any(spf.query(probe, sender, "probe.test", timeout=20).check()[0] == "pass" for probe in probes)
+    sender = f"someone@{name}"
+    return {probe for probe in probes if spf.query(probe, sender, "probe.test", timeout=20).check()[0] == "pass"}
 
 
 if __name__ == "__main__":
