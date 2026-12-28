@@ -263,20 +263,48 @@ fn repaired(record: &str) -> Option<String> {
     let plain = record
         .replace(['"', '\\', '\u{201c}', '\u{201d}'], "")
         .replace(['\u{2013}', '\u{2014}', '\u{2212}'], "-")
-        .replace([',', ';', '\t', '\u{a0}'], " ")
-        .replace(": ", ":")
-        .replace(" :", ":")
-        .replace("= ", "=");
+        .replace([',', ';', '\t', '\u{a0}'], " ");
     let start = plain.to_ascii_lowercase().find("spf1")? + "spf1".len();
     let mut kept = vec!["v=spf1".to_owned()];
-    for word in words(&plain[start..]) {
-        let word = repaired_term(word);
+    for word in joined(&plain[start..]) {
+        let word = repaired_term(&word);
         if !kept.contains(&word) {
             kept.push(word);
         }
     }
     let text = kept.join(" ");
     Record::parse(&text).is_ok().then_some(text)
+}
+
+/// The terms, with a space inside of one taken out: `ip4: 192.0.2.1` is one term, and
+/// `mx: include:a.example` are two.
+fn joined(text: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for word in words(text) {
+        let address = word
+            .split('/')
+            .next()
+            .unwrap_or(word)
+            .parse::<IpAddr>()
+            .is_ok();
+        let name = word.contains('.') && !word.contains([':', '=']);
+        match terms.last_mut() {
+            Some(last) if last.ends_with([':', '=']) => {
+                if address || name {
+                    last.push_str(word);
+                    continue;
+                }
+                last.pop();
+            }
+            Some(last) if word.starts_with(':') => {
+                last.push_str(word);
+                continue;
+            }
+            _ => {}
+        }
+        terms.push(word.to_owned());
+    }
+    terms
 }
 
 fn repaired_term(word: &str) -> String {

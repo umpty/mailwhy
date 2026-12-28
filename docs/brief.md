@@ -30,7 +30,7 @@ The first two were run in a container without a network on 2026-12-28, against a
 
 ## What makes this one worth using
 
-1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place, and it is shown only when the message passes. For 4,000 generated messages it proposed 1,359 records, and mailauth accepted every message with the record in place.
+1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place, and it is shown only when the message passes. A worker makes 5,000 messages every week and puts the 1,700 records or so that come out of them in place. It fails when mailauth refuses one of them.
 2. **The cause, not the result.** An RSA signature gives back the hash that was signed. So it tells a wrong key from a changed message, and finds the lines, the subject tag or the field that were added by taking them away again.
 3. **Nothing leaves the machine** but questions to name servers, and those hold only domains.
 
