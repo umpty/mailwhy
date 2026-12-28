@@ -323,6 +323,12 @@ fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
         lines.add("", "It comes in place of:");
         lines.list("", fix.replaces().iter().map(|text| format!("  {text}")));
     }
+    if let Some(term) = fix.overrules() {
+        lines.add(
+            "",
+            &format!("It overrules {term}, which refuses this server now. Keep that term and the server stays refused."),
+        );
+    }
     if !fix.leaves_out().is_empty() {
         lines.add(
             "",

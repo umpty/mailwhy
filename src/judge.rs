@@ -103,7 +103,7 @@ pub fn judge(case: &Case<'_>, dns: &dyn Dns) -> Judged {
     let arc = arc::check(&case.hashed, case.at, dns);
     let everybody = spf.as_ref().is_ok_and(|spf| {
         let record = spf.record.as_deref().unwrap_or_default();
-        spf.outcome == spf::Outcome::Pass && spf::allows_everybody(&spf.domain, record, dns)
+        !record.is_empty() && spf::allows_everybody(&spf.domain, record, dns)
     });
     let mut judged = Judged {
         everybody,

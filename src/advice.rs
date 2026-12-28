@@ -93,6 +93,8 @@ struct Draft {
     old: Option<String>,
     /// It allows a server that no record names yet.
     added: bool,
+    /// A term of the old record that refuses the client now, and that this record goes in front of.
+    overrules: Option<String>,
 }
 
 impl Draft {
@@ -139,6 +141,11 @@ impl Fix {
 
     pub fn text(&self) -> &str {
         &self.draft.text
+    }
+
+    /// The refusal of the owner that this record overrules.
+    pub fn overrules(&self) -> Option<&str> {
+        self.draft.overrules.as_deref()
     }
 
     pub fn replaces(&self) -> &[String] {
@@ -261,9 +268,7 @@ pub fn advise(case: &Case<'_>, judged: &Judged, verdict: Verdict, dns: &dyn Dns)
             fix: search.missing_policy(),
             ..without(Cause::NotHere)
         },
-        Verdict::Fail if judged.everybody && !dmarc.aligned.is_empty() => {
-            without(Cause::OpenRecord)
-        }
+        Verdict::Fail if search.open_record() => without(Cause::OpenRecord),
         Verdict::Fail => search.failure(),
     };
     if advice.fix.is_none() {
@@ -283,6 +288,21 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
+    /// The SPF record of a domain that would count lets everybody send, so it is wrong whether
+    /// this message passes it or not.
+    fn open_record(&self) -> bool {
+        self.judged.everybody
+            && self.judged.spf.as_ref().is_ok_and(|spf| {
+                matches!(
+                    spf.outcome,
+                    spf::Outcome::Pass
+                        | spf::Outcome::Fail
+                        | spf::Outcome::SoftFail
+                        | spf::Outcome::Neutral
+                ) && would_count(self.author, By::Spf, &spf.domain, self.dns)
+            })
+    }
+
     fn missing_policy(&self) -> Option<Fix> {
         if self.dmarc.outcome != dmarc::Outcome::None {
             return None;

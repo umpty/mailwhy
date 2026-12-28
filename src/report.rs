@@ -46,7 +46,7 @@ pub enum Note {
     Old(i64),
     NoArrival,
     /// It is not certain which of these is the client, or none of them is shown.
-    UncertainClient(Vec<IpAddr>),
+    UncertainClient(Vec<IpAddr>, bool),
     /// The DNS answers come from a file.
     Recorded,
     /// Only the checks of the author are made here.
@@ -162,7 +162,10 @@ fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -
         notes.push(Note::Recorded);
     }
     if report.border.client.is_none() {
-        notes.push(Note::UncertainClient(report.border.candidates.clone()));
+        notes.push(Note::UncertainClient(
+            report.border.candidates.clone(),
+            report.border.unseen,
+        ));
     }
     let signatures = message.all("DKIM-Signature").count();
     if signatures > dkim::MOST_SIGNATURES {

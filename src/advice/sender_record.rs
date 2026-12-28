@@ -74,9 +74,16 @@ pub(super) fn drafts(
     };
     let mut drafts = Vec::new();
     // A repair can let a stranger pass as well as a new term can, so each has the condition.
+    let refusal = checked
+        .term
+        .as_deref()
+        .filter(|term| term.starts_with(['-', '~']) && !term.ends_with("all"));
     let draft = |text: String, added: bool| Draft {
         condition: Some(Condition::KnownClient(client)),
         added,
+        overrules: refusal
+            .filter(|term| added && text.contains(term))
+            .map(ToOwned::to_owned),
         ..Draft::new(text)
     };
     for base in bases {
