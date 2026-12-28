@@ -15,7 +15,9 @@ pub(super) fn drafts(checked: &Checked, dns: &dyn Dns) -> Vec<Draft> {
     match &checked.reason {
         Some(Reason::NoKey(None)) => misplaced(checked, dns),
         Some(Reason::SeveralKeys(records)) => {
-            let whole = records.iter().map(Draft::new);
+            let whole = records
+                .iter()
+                .map(|record| Draft::new(record).own_message());
             whole
                 .chain(records.iter().flat_map(|record| repaired(record)))
                 .collect()
@@ -57,9 +59,11 @@ fn misplaced(checked: &Checked, dns: &dyn Dns) -> Vec<Draft> {
             continue;
         }
         for record in published(&name, dns).unwrap_or_default() {
-            let found = std::iter::once(Draft::new(&record)).chain(repaired(&record));
+            let whole = Draft::new(&record).own_message();
+            let found = std::iter::once(whole).chain(repaired(&record));
             drafts.extend(found.map(|draft| Draft {
                 elsewhere: Some(name.clone()),
+                old: Some(record.clone()),
                 ..draft
             }));
         }
@@ -69,13 +73,7 @@ fn misplaced(checked: &Checked, dns: &dyn Dns) -> Vec<Draft> {
 
 /// Reads the key out of a damaged record and writes it down the way it should be.
 fn repaired(record: &str) -> Vec<Draft> {
-    let plain: String = record
-        .replace("-----BEGIN PUBLIC KEY-----", "")
-        .replace("-----END PUBLIC KEY-----", "")
-        .replace("\\n", "")
-        .chars()
-        .filter(|character| !matches!(character, '"' | '\'' | '\\') && !character.is_whitespace())
-        .collect();
+    let plain = without_marks(record);
     let start = plain
         .match_indices(['p', 'P'])
         .map(|(at, _)| at)
@@ -89,10 +87,60 @@ fn repaired(record: &str) -> Vec<Draft> {
         return Vec::new();
     };
     let short = STANDARD.encode(&bytes[bytes.len() - EDWARDS_LENGTH..]);
-    vec![
-        Draft::new(format!("v=DKIM1; k=rsa; p={encoded}")),
-        Draft::new(format!("v=DKIM1; k=ed25519; p={short}")),
-    ]
+    // What the owner limited the key to stays, unless only a key without it proves the message.
+    let limits: Vec<String> = parts(record)
+        .into_iter()
+        .filter(|part| is_right_limit(part))
+        .collect();
+    let whole = |limits: &[String], kind: &str, key: &str| {
+        let kind = format!("k={kind}");
+        let key = format!("p={key}");
+        let tags = [&["v=DKIM1".to_owned(), kind], limits, &[key]].concat();
+        Draft::new(tags.join("; ")).own_message()
+    };
+    let mut drafts = Vec::new();
+    let mut kept: Vec<Vec<String>> = vec![limits.clone()];
+    kept.extend((0..limits.len()).map(|at| [&limits[..at], &limits[at + 1..]].concat()));
+    kept.push(Vec::new());
+    for limits in kept {
+        drafts.push(whole(&limits, "rsa", &encoded));
+        drafts.push(whole(&limits, "ed25519", &short));
+    }
+    drafts
+}
+
+/// The tags of a key that limit its use, without spaces.
+pub(super) fn parts(record: &str) -> Vec<String> {
+    without_marks(record)
+        .split([';', ','])
+        .filter(|part| {
+            let name = part.split('=').next().unwrap_or_default();
+            part.contains('=') && matches!(name, "t" | "s" | "h" | "g" | "n")
+        })
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn is_right_limit(part: &str) -> bool {
+    part.split_once('=').is_some_and(|(name, list)| {
+        let known: &[&str] = match name {
+            "t" => &["y", "s"],
+            "s" => &["*", "email", "tlsrpt"],
+            "h" => &["sha1", "sha256"],
+            _ => &[],
+        };
+        list.split(':').all(|value| known.contains(&value))
+    })
+}
+
+fn without_marks(record: &str) -> String {
+    record
+        .replace("-----BEGIN PUBLIC KEY-----", "")
+        .replace("-----END PUBLIC KEY-----", "")
+        .replace("\\n", "")
+        .chars()
+        .filter(|character| !matches!(character, '"' | '\'' | '\\') && !character.is_whitespace())
+        .collect()
 }
 
 fn tag_goes_on(before: &str) -> bool {

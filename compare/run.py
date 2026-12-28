@@ -16,8 +16,10 @@ import tempfile
 import dkim
 import spf
 
-from cases import Maker
+from cases import STRANGER, Maker
 from names import serve
+from zone import check, texts
+from zone import serve as load
 
 PROVEN = ("pass",)
 
@@ -57,10 +59,9 @@ def python(case):
 
 
 def mailwhy(case):
-    command = [
-        "mailwhy", "--json", "--reveal-sender", "--server", "127.0.0.1", "--client", case["client"],
-        "--helo", case["helo"], "--sender", case["sender"], "-",
-    ]
+    command = ["mailwhy", "--json", "--reveal-sender", "--server", "127.0.0.1", "-"]
+    if case["given"]:
+        command[1:1] = ["--client", case["client"], "--helo", case["helo"], "--sender", case["sender"]]
     done = subprocess.run(command, input=base64.b64decode(case["message"]), capture_output=True)
     if done.returncode not in (0, 1, 3):
         sys.exit(f"case {case['number']}: exit {done.returncode}: {done.stderr.decode()}")
@@ -102,12 +103,41 @@ def main():
         ours = dict(zip((case["number"] for case in cases), pool.map(mailwhy, cases)))
     others = libraries(cases)
     others["python"] = {case["number"]: python(case) for case in cases}
+    wrong = believed(cases, ours, options.show)
     differ = compare(cases, ours, others, options.show)
-    wrong = try_fixes(maker.zone, cases, ours, options.show)
+    wrong += try_fixes(maker.zone, cases, ours, options.show)
     causes = collections.Counter((one["cause"], one["fix"] is not None) for one in ours.values())
     for (cause, fixed), count in sorted(causes.items(), key=str):
         print(f"{count:6} {cause} {'with a record' if fixed else ''}")
     sys.exit(1 if differ or wrong else 0)
+
+
+def believed(cases, ours, show):
+    """Whether the client that was found is the real one, and the advice for a stranger has a condition."""
+    wrong = collections.defaultdict(list)
+    counts = collections.Counter()
+    for case in cases:
+        one = ours[case["number"]]
+        client = one["client"]["address"]
+        proven = any(signature["counts"] for signature in one["dkim"])
+        if not case["given"]:
+            counts["found" if client else "left open"] += 1
+            if client not in (None, case["client"]):
+                wrong["believes another client"].append(case["number"])
+            if case["certain"] and client is None:
+                wrong["does not find the client"].append(case["number"])
+            if client is None and not proven and one["result"] != "unknown":
+                wrong["gives a result without a client"].append(case["number"])
+        if one["result"] == "pass" and case["client"] == STRANGER and not proven:
+            if not one["spf"]["counts"] or one["spf"]["everybody"]:
+                wrong["proves a stranger"].append(case["number"])
+        fix = one["fix"]
+        if fix and one["result"] != "pass" and not (fix["only_if_known"] or fix["only_if_sent"]):
+            wrong["proposes a record without a condition"].append(case["number"])
+    print(f"client: {dict(counts)}")
+    for what, numbers in wrong.items():
+        print(f"  WRONG {len(numbers):5} {what}: {numbers[:show]}")
+    return sum(map(len, wrong.values()))
 
 
 def compare(cases, ours, others, show):
@@ -120,6 +150,10 @@ def compare(cases, ours, others, show):
             mine = short(ours[number])[check]
             theirs = {name: found[number][check] for name, found in others.items() if check in found[number]}
             if check == "policy" and mine == "":
+                continue
+            if check in ("spf", "dmarc") and "unknown" in (mine, short(ours[number])["spf"]):
+                # Without a client there is nothing to compare.
+                agreed += 1
                 continue
             if all(their == mine for their in theirs.values()):
                 agreed += 1
@@ -136,20 +170,23 @@ def compare(cases, ours, others, show):
 
 def try_fixes(zone, cases, ours, show):
     """Puts every proposed record in place and asks the libraries whether the message passes now."""
+    check(zone, {}, "the generator")
     changed = json.loads(json.dumps(zone))
+    strings = {}
     fixed = [case for case in cases if ours[case["number"]]["fix"]]
     chosen = {}
     for case in fixed:
         fix = ours[case["number"]]["fix"]
         entry = changed.setdefault(fix["name"], {})
-        texts = entry.setdefault("TXT", [])
-        if fix["value"].startswith("v=spf1"):
-            texts[:] = [text for text in texts if not text.lower().startswith("v=spf1")]
-        else:
-            texts.clear()
-        texts.append(fix["value"])
+        known = entry.setdefault("TXT", [])
+        known[:] = [text for text in known if text not in fix["replaces"]]
+        known.append(fix["value"])
+        strings[(fix["name"], fix["value"])] = fix["strings"]
         chosen[case["number"]] = fix
-    serve(changed, 53, "127.0.0.2")
+    load(changed, strings)
+    for number, fix in chosen.items():
+        if fix["value"].encode() not in texts(fix["name"]):
+            raise SystemExit(f"NSD does not give the record of {number} back: {fix}")
     with open("/etc/resolv.conf", "w") as file:
         file.write("nameserver 127.0.0.2\n")
     with tempfile.NamedTemporaryFile("w", suffix=".mjs", dir=".") as script:
@@ -171,8 +208,15 @@ def try_fixes(zone, cases, ours, show):
                 refused[name] += 1
                 if refused[name] <= show:
                     print(f"  {name} refuses {number}: {result}, {chosen[number]}")
-    print(f"records: {len(fixed)} proposed, refused by {dict(refused)}")
-    return refused["mailauth"]
+    everybody = [number for number, fix in chosen.items() if fix["value"].startswith("v=spf1") and lets_everybody(fix)]
+    print(f"records: {len(fixed)} proposed, taken by NSD, refused by {dict(refused)}, for everybody {everybody[:show]}")
+    return refused["mailauth"] + len(everybody)
+
+
+def lets_everybody(fix):
+    probes = ("8.8.8.8", "77.77.77.77", "200.100.50.25", "2a00:1450::1", "2600::1")
+    sender = f"someone@{fix['name']}"
+    return any(spf.query(probe, sender, "probe.test", timeout=20).check()[0] == "pass" for probe in probes)
 
 
 if __name__ == "__main__":

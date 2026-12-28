@@ -48,6 +48,7 @@ fn value(report: &Report) -> Value {
             "helo": border.helo,
             "according_to": if border.given { None } else { border.by.as_ref() },
             "given": border.given,
+            "candidates": border.candidates,
             "arrived": border.arrived.map(|at| at.to_string()),
             "reverse": report.reverse.as_ref().map(|reverse| match reverse {
                 Reverse::Name(_) => "pass",
@@ -72,6 +73,10 @@ fn value(report: &Report) -> Value {
         "cause": cause_name(&report.advice.cause),
         "explanation": cause(report),
         "fix": report.advice.fix.as_ref().map(fix),
+        "alias": report.advice.alias.as_ref().map(|(name, target)| json!({
+            "name": name,
+            "target": target,
+        })),
         "steps": if report.advice.fix.is_some() { Vec::new() } else { without_record(report) },
         "notes": report.notes.iter().map(note_text).collect::<Vec<_>>(),
         "unknown": report.verdict == Verdict::Unknown || has_unknown(&report.judged),
@@ -111,6 +116,7 @@ fn spf(judged: &Judged) -> Value {
             "counts": counts(judged, By::Spf, &checked.domain),
             "record": checked.record,
             "term": checked.term,
+            "everybody": judged.everybody,
             "lookups": checked.lookups,
             "reason": checked.problem.as_ref().map(|problem| problem_text(problem, &checked.domain)),
         }),
@@ -120,6 +126,7 @@ fn spf(judged: &Judged) -> Value {
             "counts": false,
             "record": null,
             "term": null,
+            "everybody": false,
             "lookups": 0,
             "reason": missing_text(*missing),
         }),
@@ -168,12 +175,15 @@ fn fix(fix: &Fix) -> Value {
         "name": fix.name(),
         "type": "TXT",
         "value": fix.text(),
+        "strings": fix.pieces(),
+        "leaves_out": fix.leaves_out(),
         "replaces": fix.replaces(),
         "found_at": fix.elsewhere(),
         "only_if_known": match fix.condition() {
             Some(Condition::KnownClient(client) | Condition::FirstRecord(client)) => Some(client),
-            None => None,
+            Some(Condition::OwnMessage) | None => None,
         },
+        "only_if_sent": fix.condition() == Some(&Condition::OwnMessage),
         "first_record": matches!(fix.condition(), Some(Condition::FirstRecord(_))),
     })
 }
@@ -190,6 +200,7 @@ fn cause_name(cause: &Cause) -> Option<&'static str> {
         Cause::Untied(_) => "no-shared-record",
         Cause::OnlyOthers(_) => "other-domain",
         Cause::NoProof => "no-proof",
+        Cause::OpenRecord => "open-record",
         Cause::Unknown => "unknown",
     })
 }

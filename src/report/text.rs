@@ -2,7 +2,8 @@ use std::fmt::Write;
 
 use super::Report;
 use super::words::{
-    arc_problem, author, cause, missing_text, note_text, problem_text, reason_text, without_record,
+    arc_problem, author, cause, missing_text, note_text, premise, problem_text, reason_text,
+    without_record,
 };
 use crate::advice::{Condition, Fix};
 use crate::arc;
@@ -15,6 +16,7 @@ use crate::spf;
 const LABEL_WIDTH: usize = 10;
 const LONGEST_VALUE: usize = 1000;
 const LONGEST_STRING: usize = 255;
+const ADVISED_SIZE: usize = 450;
 
 /// Lines with a label in front. Everything that is shown passes here, and nothing in it can move
 /// the cursor, end the line or hide itself.
@@ -116,7 +118,7 @@ pub fn render(report: &Report) -> String {
     );
     match &report.advice.fix {
         Some(fix) => add_fix(&mut lines, report, fix),
-        None => lines.list("Fix", without_record(report)),
+        None => lines.list(label(report), without_record(report)),
     }
     lines.list("Note", report.notes.iter().map(note_text));
     lines.into_text()
@@ -279,23 +281,20 @@ pub fn proofs(checked: &dmarc::Checked) -> String {
     proofs.join(" and ")
 }
 
-fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
-    let mut before = Vec::new();
-    if let Some(Condition::KnownClient(client) | Condition::FirstRecord(client)) = fix.condition() {
-        before.push(format!(
-            "Only if {client} is a server of yours or of a provider you use."
-        ));
-        before.push("If it is not, this message is forged and has to fail.".into());
+fn label(report: &Report) -> &'static str {
+    if report.verdict == Verdict::Pass {
+        "Advice"
+    } else {
+        "Fix"
     }
+}
+
+fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
+    let mut before = fix
+        .condition()
+        .map_or_else(Vec::new, |condition| premise(report, condition));
     before.push(format!("The TXT record at {} becomes:", fix.name()));
-    lines.list(
-        if report.verdict == Verdict::Pass {
-            "Advice"
-        } else {
-            "Fix"
-        },
-        before,
-    );
+    lines.list(label(report), before);
     lines.space();
     lines.whole(fix.text());
     lines.space();
@@ -323,6 +322,31 @@ fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
     if !fix.replaces().is_empty() {
         lines.add("", "It comes in place of:");
         lines.list("", fix.replaces().iter().map(|text| format!("  {text}")));
+    }
+    if !fix.leaves_out().is_empty() {
+        lines.add(
+            "",
+            &format!("It leaves out: {}", fix.leaves_out().join("; ")),
+        );
+        if fix
+            .leaves_out()
+            .iter()
+            .any(|part| ["p=quarantine", "p=reject"].contains(&part.to_ascii_lowercase().as_str()))
+        {
+            lines.add(
+                "",
+                "Put that policy back when the reports show that your own mail passes.",
+            );
+        }
+    }
+    if fix.text().starts_with("v=spf1") && fix.size() > ADVISED_SIZE {
+        lines.add(
+            "",
+            &format!(
+                "The TXT records at that name take {} bytes together. Above {ADVISED_SIZE} some receivers fail to get them (RFC 7208, 3.4).",
+                fix.size()
+            ),
+        );
     }
     let passes = if report.has_policy() || fix.name().starts_with("_dmarc.") {
         "passes DMARC"

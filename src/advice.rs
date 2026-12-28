@@ -1,10 +1,11 @@
+use std::cell::RefCell;
 use std::net::IpAddr;
 
 use crate::dkim::change::{self, FieldChange};
 use crate::dkim::key::Key;
 use crate::dkim::{self, Reason};
 use crate::dmarc::{self, By};
-use crate::dns::{Changed, Dns};
+use crate::dns::{Answer, Changed, Dns, Kind, Value};
 use crate::judge::{Author, Case, Judged, Verdict, judge, spf_from, would_count};
 use crate::{name, spf};
 
@@ -38,6 +39,8 @@ pub enum Cause {
     OnlyOthers(Vec<String>),
     /// There is no proof of any domain.
     NoProof,
+    /// SPF passes with a record that lets everybody send.
+    OpenRecord,
     /// Something could not be found out, and it decides.
     Unknown,
 }
@@ -57,15 +60,27 @@ pub enum Condition {
     KnownClient(IpAddr),
     /// As above. The domain had no record, so its other servers belong in it too.
     FirstRecord(IpAddr),
+    /// The message is one that the owner of the domain sent.
+    OwnMessage,
 }
 
-/// A record that makes the message pass. It can only be made by trying it.
+/// The size of all TXT records at one name together, above which receivers can fail to get them.
+const LARGEST_ANSWER: usize = 4096;
+/// The pieces that a TXT record is made of (RFC 1035, 3.3).
+const LONGEST_PIECE: usize = 255;
+
+/// A record that makes the message pass, and that DNS accepts at its name. It can only be made by
+/// trying it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fix {
     name: String,
     draft: Draft,
     /// The records that have to go, because this one is in their place.
     replaces: Vec<String>,
+    /// What the old record asked for and this one does not.
+    leaves_out: Vec<String>,
+    /// All TXT records at the name together, in bytes.
+    size: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -74,6 +89,10 @@ struct Draft {
     condition: Option<Condition>,
     /// Where the same record is published now, by mistake.
     elsewhere: Option<String>,
+    /// The record that this one was made from, when it is not at the same name.
+    old: Option<String>,
+    /// It allows a server that no record names yet.
+    added: bool,
 }
 
 impl Draft {
@@ -82,6 +101,33 @@ impl Draft {
             text: text.into(),
             ..Self::default()
         }
+    }
+
+    fn own_message(self) -> Self {
+        Self {
+            condition: Some(Condition::OwnMessage),
+            ..self
+        }
+    }
+
+    fn is_sender(&self) -> bool {
+        self.text.starts_with("v=spf1")
+    }
+
+    fn left_out(&self, replaces: &[String]) -> Vec<String> {
+        let old = self.old.as_ref().map_or(replaces, std::slice::from_ref);
+        let parts: fn(&str) -> Vec<String> = if self.is_sender() {
+            sender_record::parts
+        } else if policy_record::is_meant(&self.text) {
+            policy_record::parts
+        } else {
+            key_record::parts
+        };
+        let new = parts(&self.text);
+        let mut gone: Vec<String> = old.iter().flat_map(|text| parts(text)).collect();
+        gone.retain(|part| !new.contains(part));
+        gone.dedup();
+        gone
     }
 }
 
@@ -107,7 +153,29 @@ impl Fix {
         self.draft.elsewhere.as_deref()
     }
 
-    /// Checks the whole message again with the record in place.
+    pub fn leaves_out(&self) -> &[String] {
+        &self.leaves_out
+    }
+
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
+    /// The strings that the record is made of.
+    pub fn pieces(&self) -> Vec<&str> {
+        let mut rest = self.text();
+        let mut pieces = Vec::new();
+        while let Some((piece, more)) = rest.split_at_checked(LONGEST_PIECE) {
+            pieces.push(piece);
+            rest = more;
+        }
+        if !rest.is_empty() || pieces.is_empty() {
+            pieces.push(rest);
+        }
+        pieces
+    }
+
+    /// Checks the whole message again with the record in place. The name has no alias.
     fn prove(case: &Case<'_>, dns: &dyn Dns, name: &str, draft: Draft) -> Option<Self> {
         if !name::is_name(name) {
             return None;
@@ -117,18 +185,23 @@ impl Fix {
         if !printable || texts == [draft.text.as_bytes()] {
             return None;
         }
-        let is_sender = draft.text.starts_with("v=spf1");
-        let replaces = texts
-            .iter()
-            .filter(|text| !is_sender || sender_record::is_meant(text))
-            .map(|text| String::from_utf8_lossy(text).into_owned())
-            .collect();
+        let (gone, mut texts): (Vec<Vec<u8>>, Vec<Vec<u8>>) = texts
+            .into_iter()
+            .partition(|text| !draft.is_sender() || sender_record::is_meant(text));
+        texts.push(draft.text.as_bytes().to_vec());
+        let size = texts.iter().map(Vec::len).sum();
+        if size > LARGEST_ANSWER {
+            return None;
+        }
         let changed = Changed {
             source: dns,
             name,
-            text: &draft.text,
+            texts,
         };
         let judged = judge(case, &changed);
+        if judged.verdict() != Verdict::Pass {
+            return None;
+        }
         let dmarc = judged.dmarc?;
         let passes = match dmarc.outcome {
             dmarc::Outcome::Pass => true,
@@ -137,10 +210,16 @@ impl Fix {
             _ => false,
         };
         let about_policy = name.starts_with("_dmarc.");
+        let replaces: Vec<String> = gone
+            .iter()
+            .map(|text| String::from_utf8_lossy(text).into_owned())
+            .collect();
         (passes && (!about_policy || dmarc.outcome == dmarc::Outcome::Pass)).then(|| Self {
             name: name.to_owned(),
+            leaves_out: draft.left_out(&replaces),
             draft,
             replaces,
+            size,
         })
     }
 }
@@ -149,10 +228,16 @@ impl Fix {
 pub struct Advice {
     pub cause: Cause,
     pub fix: Option<Fix>,
+    /// The name where a record would help and cannot be, and the name it is an alias of.
+    pub alias: Option<(String, String)>,
 }
 
 fn without(cause: Cause) -> Advice {
-    Advice { cause, fix: None }
+    Advice {
+        cause,
+        fix: None,
+        alias: None,
+    }
 }
 
 /// Finds the cause, and a record that takes it away when there is one.
@@ -168,15 +253,23 @@ pub fn advise(case: &Case<'_>, judged: &Judged, verdict: Verdict, dns: &dyn Dns)
         author,
         dmarc,
         dns,
+        blocked: RefCell::default(),
     };
-    match verdict {
+    let mut advice = match verdict {
         Verdict::Unknown => without(Cause::Unknown),
         Verdict::Pass => Advice {
-            cause: Cause::NotHere,
             fix: search.missing_policy(),
+            ..without(Cause::NotHere)
         },
+        Verdict::Fail if judged.everybody && !dmarc.aligned.is_empty() => {
+            without(Cause::OpenRecord)
+        }
         Verdict::Fail => search.failure(),
+    };
+    if advice.fix.is_none() {
+        advice.alias = search.blocked.take();
     }
+    advice
 }
 
 struct Search<'a> {
@@ -185,6 +278,8 @@ struct Search<'a> {
     author: &'a str,
     dmarc: &'a dmarc::Checked,
     dns: &'a dyn Dns,
+    /// The first alias in the way of a record.
+    blocked: RefCell<Option<(String, String)>>,
 }
 
 impl Search<'_> {
@@ -194,13 +289,30 @@ impl Search<'_> {
         }
         policy_record::drafts(self.author, self.dmarc, self.dns)
             .into_iter()
-            .find_map(|(name, draft)| Fix::prove(self.case, self.dns, &name, draft))
+            .find_map(|(name, draft)| self.first(&name, vec![draft]))
     }
 
+    /// The first draft that is proven. A name with an alias holds no other record (RFC 1034,
+    /// 3.6.2), and what is found there belongs to the owner of the other name.
     fn first(&self, name: &str, drafts: Vec<Draft>) -> Option<Fix> {
-        drafts
-            .into_iter()
-            .find_map(|draft| Fix::prove(self.case, self.dns, name, draft))
+        if drafts.is_empty() || !name::is_name(name) {
+            return None;
+        }
+        match self.dns.ask(name, Kind::Alias) {
+            Answer::NoData | Answer::NoName => drafts
+                .into_iter()
+                .find_map(|draft| Fix::prove(self.case, self.dns, name, draft)),
+            Answer::Found(values) => {
+                let target = values.into_iter().find_map(|value| match value {
+                    Value::Name(target) => Some(target),
+                    _ => None,
+                });
+                let alias = target.map(|target| (name.to_owned(), target));
+                self.blocked.borrow_mut().get_or_insert(alias?);
+                None
+            }
+            Answer::Failed(_) => None,
+        }
     }
 
     /// Tries the causes from the surest to the least sure.
@@ -233,11 +345,11 @@ impl Search<'_> {
             let checked = &self.judged.dkim[index];
             let fix = self.first(&checked.key_name(), key_record::drafts(checked, self.dns))?;
             Some(Advice {
-                cause: Cause::Signature {
+                fix: Some(fix),
+                ..without(Cause::Signature {
                     index,
                     change: None,
-                },
-                fix: Some(fix),
+                })
             })
         })
     }
@@ -252,12 +364,13 @@ impl Search<'_> {
         if !signatures.is_empty() {
             // The domain signs its mail, so the signature is what has to be repaired. Another
             // server in the record would be a guess.
-            drafts.retain(|draft| draft.condition.is_none());
+            drafts.retain(|draft| !draft.added);
         }
-        let fix = self.first(&checked.domain, drafts)?;
-        Some(Advice {
-            cause: Cause::Sender,
-            fix: Some(fix),
+        let fix = self.first(&checked.domain, drafts);
+        let blocked = signatures.is_empty() && self.blocked.borrow().is_some();
+        (fix.is_some() || blocked).then(|| Advice {
+            fix,
+            ..without(Cause::Sender)
         })
     }
 
@@ -266,8 +379,8 @@ impl Search<'_> {
         let drafts = policy_record::relaxed(&found.record.text);
         let fix = self.first(&dmarc::record_name(&found.domain), drafts)?;
         Some(Advice {
-            cause: Cause::Exact(related(self.author, self.judged)),
             fix: Some(fix),
+            ..without(Cause::Exact(related(self.author, self.judged)))
         })
     }
 
@@ -281,10 +394,10 @@ impl Search<'_> {
             // Which of the records there has to stay is not for a program to say.
             return None;
         }
-        let fix = Fix::prove(self.case, self.dns, &name, draft)?;
+        let fix = self.first(&name, vec![draft.own_message()])?;
         Some(Advice {
-            cause: Cause::Untied(related),
             fix: Some(fix),
+            ..without(Cause::Untied(related))
         })
     }
 

@@ -9,7 +9,9 @@ DKIM      fail      shop.example, selector s1: DNS has 2 records where one key b
 DMARC     fail      shop.example asks for p=reject
 
 Cause     The signature of shop.example fails: DNS has 2 records where one key belongs.
-Fix       The TXT record at s1._domainkey.shop.example becomes:
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          The TXT record at s1._domainkey.shop.example becomes:
 
           v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqUuk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB
 

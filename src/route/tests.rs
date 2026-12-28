@@ -14,12 +14,18 @@ const OUTSIDE: &str = "Received: from s.example (host.sender.example [203.0.113.
 const FORGED: &str = "Received: from good.example (good.example [198.51.100.7]) \
                       by mx.receiver.example with ESMTPS; Mon, 1 Dec 2025 09:00:00 +0000";
 
+fn candidates(head: &str) -> Vec<String> {
+    let border = route(head).border;
+    assert_eq!(border.client, None, "{head}");
+    border.candidates.iter().map(ToString::to_string).collect()
+}
+
 #[test]
 fn takes_the_first_step_from_outside() {
     let head = format!(
         "Return-Path: <x@bounce.example>\n\
-         Received: from mx.receiver.example (localhost [127.0.0.1]) by store.receiver.example\n\
-         Received: from mx.receiver.example (mx.receiver.example [198.51.100.1]) by in.receiver.example\n\
+         Received: from mx.receiver.example by mx.receiver.example with LMTP id x\n\
+         Received: by mx.receiver.example with SMTP id y\n\
          {OUTSIDE}\n{FORGED}"
     );
     let route = route(&head);
@@ -38,14 +44,80 @@ fn takes_the_first_step_from_outside() {
     );
 }
 
+/// In each of these the top line can be the step from outside, and a stranger can have written
+/// the line below it.
 #[test]
-fn a_name_that_the_other_side_gave_itself_does_not_move_the_border() {
-    let head = format!(
-        "Received: from mail.receiver.example (unknown [203.0.113.9]) by mx.receiver.example\n{FORGED}"
+fn does_not_look_below_a_step_that_can_be_from_outside() {
+    for top in [
+        "from evil.example (unknown [172.17.0.1]) by mx.receiver.example (Postfix) with ESMTP",
+        "from mx.receiver.example (mx.receiver.example [10.0.0.1]) by mx.receiver.example",
+        "from localhost (localhost [127.0.0.1]) by mx.receiver.example (Postfix)",
+        "from evil.example by mx.receiver.example with ESMTP",
+        "from a b c by mx.receiver.example",
+        "from mail.receiver.example (unknown [10.1.1.1]) by mx.receiver.example",
+        "from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by mx.receiver.example",
+        "from x.outlook.com ([fe80::1]) by y.outlook.com ([fe80::1%4]) with mapi id 15.20",
+    ] {
+        for between in ["", "Received-SPF: pass client-ip=198.51.100.7\n"] {
+            let head = format!("Received: {top}\n{between}{FORGED}");
+            assert_ne!(client(&head).as_deref(), Some("198.51.100.7"), "{head}");
+            let alone = route(&format!("Received: {top}")).border;
+            assert!(alone.client.is_none_or(name::is_public), "{top}");
+        }
+    }
+    let docker = "Received: from evil.example (unknown [172.17.0.1]) by mx.receiver.example";
+    assert_eq!(
+        candidates(&format!("{docker}\n{FORGED}\n{FORGED}")),
+        ["198.51.100.7"]
     );
-    assert_eq!(client(&head), None);
-    let noted = format!("Authentication-Results: spf=fail (sender IP is 203.0.113.9)\n{head}");
-    assert_eq!(client(&noted).as_deref(), Some("203.0.113.9"));
+}
+
+#[test]
+fn a_neighbour_at_the_same_provider_can_be_a_stranger() {
+    for top in [
+        "from vps1.isp.example (vps1.isp.example [203.0.113.9]) by mx1.isp.example",
+        "from mx2.isp.example (unknown [203.0.113.9]) by mx1.isp.example",
+    ] {
+        let below = format!("Received: {top}\n{FORGED}");
+        assert_eq!(candidates(&below), ["203.0.113.9", "198.51.100.7"]);
+        assert_eq!(
+            client(&format!("Received: {top}")).as_deref(),
+            Some("203.0.113.9")
+        );
+        let noted = format!("Authentication-Results: spf=fail (sender IP is 203.0.113.9)\n{below}");
+        assert_eq!(client(&noted).as_deref(), Some("203.0.113.9"));
+        let other = format!("Received: {top}\nReceived-SPF: pass client-ip=198.51.100.7\n{FORGED}");
+        assert_eq!(client(&other), None);
+    }
+}
+
+/// A customer of a large provider can send a message with lines of his own, and the provider
+/// passes them on below its own.
+#[test]
+fn a_forged_line_that_a_provider_passes_on_is_not_believed() {
+    let google = "Received: by 2002:a05:7010:1::1 with SMTP id a1csp1; Mon, 1 Dec 2025 02:00:06 -0800
+Received: from mail-sor-f41.google.com (mail-sor-f41.google.com. [209.85.220.41])
+        by mx.google.com with SMTPS id a1sor1
+        for <you@gmail.com> (Google Transport Security); Mon, 01 Dec 2025 02:00:05 -0800 (PST)
+Received-SPF: pass (google.com: domain of x@gmail.com designates 209.85.220.41 as permitted sender) client-ip=209.85.220.41;
+Received: from mail.shop.example (mail.shop.example. [192.0.2.10]) by mx.google.com with ESMTPS id 1";
+    assert_eq!(client(google).as_deref(), Some("209.85.220.41"));
+    let without = google.replace("Received-SPF", "X-Other");
+    assert_eq!(candidates(&without), ["209.85.220.41", "192.0.2.10"]);
+    let forged =
+        "Received-SPF: Pass (protection.outlook.com) client-ip=192.0.2.10; helo=mail.shop.example
+Received: from mail.shop.example (192.0.2.10) by
+ DB1PEPF01.mail.protection.outlook.com (10.167.242.42) with Microsoft SMTP Server";
+    let inside = "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by
+ VI1PR01.eurprd01.prod.outlook.com with HTTPS; Mon, 1 Dec 2025 10:00:09 +0000
+Authentication-Results: dkim=none (message not signed) header.d=none;dmarc=none action=none";
+    assert_eq!(candidates(&format!("{inside}\n{forged}")), ["192.0.2.10"]);
+    let mapi = "Received: from VI1PR02.eurprd02.prod.outlook.com ([fe80::1]) by
+ VI1PR02.eurprd02.prod.outlook.com ([fe80::1%4]) with mapi id 15.20.1.1";
+    assert_eq!(
+        candidates(&format!("{inside}\n{mapi}\n{forged}")),
+        ["192.0.2.10"]
+    );
 }
 
 #[test]
@@ -79,7 +151,9 @@ fn reads_what_the_receiver_said() {
 fn mail_inside_one_provider_has_a_border_too() {
     let head = "Received: from out.big.example (out.big.example. [198.51.100.20]) by mx.big.example with ESMTPS\n\
                 Received: from [192.168.1.2] (home.isp.example. [203.0.113.77]) by smtp.big.example with ESMTPSA";
-    assert_eq!(client(head).as_deref(), Some("198.51.100.20"));
+    assert_eq!(candidates(head), ["198.51.100.20", "203.0.113.77"]);
+    let noted = head.replacen('\n', "\nReceived-SPF: pass client-ip=198.51.100.20\n", 1);
+    assert_eq!(client(&noted).as_deref(), Some("198.51.100.20"));
 }
 
 #[test]
@@ -103,6 +177,16 @@ fn the_user_knows_better() {
     assert_eq!(route.border.helo, given.helo);
     assert_eq!(route.border.host, None);
     assert!(route.border.given && route.envelope == Some(Envelope::Empty));
+    let head = "Received: from x (unknown [172.17.0.1]) by mx.receiver.example";
+    let message =
+        Message::parse(format!("{head}\n{OUTSIDE}\nFrom: a@b.example\n").as_bytes()).unwrap();
+    let given = Given {
+        client: Some("203.0.113.9".parse().unwrap()),
+        ..Given::default()
+    };
+    let border = find(&message, &given).border;
+    assert_eq!(border.host.as_deref(), Some("host.sender.example"));
+    assert_eq!((border.inside, border.candidates.len()), (1, 0));
 }
 
 /// Heads in the form of large receivers, with made-up names and addresses.
@@ -156,8 +240,6 @@ Received: from 192.0.2.10 (EHLO mail.shop.example)
     let filtered = "Return-Path: <bounce@shop.example>
 Received: from in.receiver.example ([10.202.2.41]) by store1.internal (Cyrus 3.12) with LMTPA;
  Mon, 01 Dec 2025 10:00:07 +0000
-Received: from in.receiver.example (localhost [127.0.0.1]) by in.receiver.example (Postfix) with ESMTP id 1;
- Mon, 1 Dec 2025 10:00:06 +0000 (UTC)
 Authentication-Results: in.receiver.example; dkim=none; spf=pass smtp.mailfrom=bounce@shop.example; dmarc=fail
 Received-SPF: pass (shop.example: 192.0.2.10 is authorized) receiver=in.receiver.example; client-ip=192.0.2.10
 Received: from mail.shop.example (mail.shop.example [192.0.2.10]) (using TLSv1.3 with cipher X (256/256 bits))

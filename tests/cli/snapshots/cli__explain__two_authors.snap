@@ -8,4 +8,6 @@ SPF       pass      shop.example, which does not count for this From: by ip4:192
 DKIM      fail      shop.example, selector s1: a signed header field changed after signing
 
 Cause     From names more than one domain, so no check can say who sent it.
-Fix       Send with one address in From. No DNS record changes this.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Send with one address in From. No DNS record changes this.

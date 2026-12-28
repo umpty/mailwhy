@@ -34,6 +34,8 @@ pub struct Report {
     pub advice: Advice,
     /// What the SPF record costs, when it asks for too much.
     pub cost: Option<Cost>,
+    /// The first public address from before the client. Anybody can have written it.
+    pub earlier: Option<IpAddr>,
     pub notes: Vec<Note>,
 }
 
@@ -43,6 +45,8 @@ pub enum Note {
     /// The message arrived this many days ago.
     Old(i64),
     NoArrival,
+    /// It is not certain which of these is the client, or none of them is shown.
+    UncertainClient(Vec<IpAddr>),
     /// The DNS answers come from a file.
     Recorded,
     /// Only the checks of the author are made here.
@@ -78,10 +82,13 @@ pub struct Options {
 
 /// Checks a message and explains the result.
 pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
-    let restored = message
-        .body_before_mailbox()
-        .filter(|restored| fits(message, restored));
-    let hashed = Hashed::new(message, restored.as_deref().unwrap_or(&message.body));
+    let restored = message.body_before_mailbox();
+    let kept = Hashed::new(message, &message.body);
+    let restored = restored.as_deref().map(|body| Hashed::new(message, body));
+    let hashed = match restored {
+        Some(restored) if fits(&kept, &restored) => restored,
+        _ => kept,
+    };
     let route = route::find(message, &options.given);
     let arrived = route.border.arrived;
     let case = Case {
@@ -102,7 +109,11 @@ pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
         .map(|client| reverse(client, dns));
     let cost = judged.spf.as_ref().ok().and_then(|spf| {
         let record = spf.record.as_deref()?;
-        (spf.problem == Some(Problem::TooManyLookups)).then(|| spf::cost(&spf.domain, record, dns))
+        let costly = matches!(
+            spf.problem,
+            Some(Problem::TooManyLookups | Problem::TooManyVoids)
+        );
+        costly.then(|| spf::cost(&spf.domain, record, dns))
     });
     let mut report = Report {
         author: case.author,
@@ -118,6 +129,7 @@ pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
         verdict,
         advice,
         cost,
+        earlier: case.route.earlier.first().copied(),
         notes: Vec::new(),
     };
     report.notes = notes(message, &report, options, dns);
@@ -126,16 +138,13 @@ pub fn report(message: &Message, options: &Options, dns: &dyn Dns) -> Report {
 
 /// Whether the body as it was before the mailbox is the better one: unless a signature says that
 /// the lines had their `>` all along.
-fn fits(message: &Message, restored: &[u8]) -> bool {
-    let matches = |body: &[u8]| {
-        dkim::signatures(message)
+fn fits(kept: &Hashed<'_>, restored: &Hashed<'_>) -> bool {
+    let matches = |hashed: &Hashed<'_>| {
+        dkim::signatures(hashed.message)
             .filter_map(|(_, signature)| signature.ok())
-            .any(|signature| {
-                let (hash, _) = dkim::canonical::body(body, signature.body_form, signature.length);
-                hash.as_ref() == signature.body_hash
-            })
+            .any(|signature| hashed.matches(&signature))
     };
-    matches(restored) || !matches(&message.body)
+    matches(restored) || !matches(kept)
 }
 
 fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -> Vec<Note> {
@@ -151,6 +160,9 @@ fn notes(message: &Message, report: &Report, options: &Options, dns: &dyn Dns) -
     }
     if options.recorded {
         notes.push(Note::Recorded);
+    }
+    if report.border.client.is_none() {
+        notes.push(Note::UncertainClient(report.border.candidates.clone()));
     }
     let signatures = message.all("DKIM-Signature").count();
     if signatures > dkim::MOST_SIGNATURES {
@@ -255,7 +267,10 @@ mod tests {
             let restored = message.body_before_mailbox().unwrap();
             let right = body == "From here\n";
             assert_eq!(
-                fits(&message, &restored),
+                fits(
+                    &Hashed::new(&message, &message.body),
+                    &Hashed::new(&message, &restored)
+                ),
                 right || !body.starts_with('>'),
                 "{body}"
             );

@@ -5,7 +5,7 @@ use crate::dns::{Dns, Failure};
 use crate::judge::Verdict;
 use crate::report::json::ascii;
 use crate::report::text::{Lines, policy_text, result};
-use crate::report::words::{cost_lines, problem_text};
+use crate::report::words::{cost_lines, gone_line, problem_text};
 use crate::spf::{self, Cost, Problem};
 
 const NO_SELECTOR: &str = "the key is at a selector, which only a message shows";
@@ -15,6 +15,8 @@ pub struct Records {
     domain: String,
     spf: Result<Option<(String, Cost)>, Problem>,
     dmarc: dmarc::Checked,
+    /// The SPF record lets everybody send.
+    everybody: bool,
 }
 
 impl Records {
@@ -26,10 +28,13 @@ impl Records {
             })
         });
         let dmarc = dmarc::check(domain, &[], Rules::Walk, dns);
+        let everybody =
+            matches!(&spf, Ok(Some((text, _))) if spf::allows_everybody(domain, text, dns));
         Self {
             domain: domain.to_owned(),
             spf,
             dmarc,
+            everybody,
         }
     }
 
@@ -58,7 +63,7 @@ impl Records {
                 .is_some_and(|found| found.policy.is_none());
         match self.problem() {
             Some(problem) if !matches!(problem, Problem::Dns { .. }) => Verdict::Fail,
-            _ if wrong_policy => Verdict::Fail,
+            _ if wrong_policy || self.everybody => Verdict::Fail,
             _ if self.failure().is_some() => Verdict::Unknown,
             _ => Verdict::Pass,
         }
@@ -68,6 +73,7 @@ impl Records {
         match (self.problem(), &self.spf) {
             (Some(Problem::Dns { .. }), _) => "unknown",
             (Some(_), _) => "wrong",
+            _ if self.everybody => "wrong",
             (None, Ok(None)) => "none",
             (None, _) => "found",
         }
@@ -92,8 +98,12 @@ impl Records {
             self.problem()
                 .map(|problem| problem_text(problem, &self.domain)),
         );
+        if self.everybody {
+            about.push("it lets everybody send".to_owned());
+        }
         if let Ok(Some((text, cost))) = &self.spf {
             about.push(text.clone());
+            about.extend(gone_line(cost));
             if cost.lookups > 0 {
                 about.extend(cost_lines(cost));
             }
@@ -142,6 +152,7 @@ impl Records {
             "spf": {
                 "result": self.spf_word(),
                 "record": record,
+                "everybody": self.everybody,
                 "lookups": cost.map(|cost| cost.lookups),
                 "reason": self.problem().map(|problem| problem_text(problem, &self.domain)),
             },

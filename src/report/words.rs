@@ -1,6 +1,6 @@
 use super::text::proofs;
 use super::{Note, Report};
-use crate::advice::{Cause, Change};
+use crate::advice::{Cause, Change, Condition};
 use crate::arc;
 use crate::dkim::change::FieldChange;
 use crate::dkim::key::Unusable;
@@ -29,7 +29,7 @@ pub fn author(author: &Author) -> String {
 
 pub fn missing_text(missing: Missing) -> &'static str {
     match missing {
-        Missing::Client => "the message does not show which server handed it over. Give --client",
+        Missing::Client => "it is not certain which server handed the message over. Give --client",
         Missing::Envelope => "the message has no Return-Path. Give --sender",
         Missing::Helo => "the envelope sender is empty, and the client gave no name. Give --helo",
     }
@@ -99,6 +99,7 @@ pub fn reason_text(reason: &Reason) -> String {
             },
         ),
         Reason::BodyChanged => "the body changed after signing".into(),
+        Reason::BodyMismatch => "the body does not match the signature".into(),
         Reason::BodyMissing => "the file has no body to compare".into(),
         Reason::BodyCut => "a part of the signed body is missing".into(),
         Reason::NoKey(None) => "there is no key in DNS".into(),
@@ -203,6 +204,9 @@ pub fn cause(report: &Report) -> Vec<String> {
         Cause::NoProof => vec![format!(
             "Nothing proves that the message comes from {from}."
         )],
+        Cause::OpenRecord => vec![format!(
+            "SPF passes only because the record lets everybody send, which proves nothing about {from}."
+        )],
         Cause::Unknown => vec!["Not known: a check that decides could not be made.".into()],
     }
 }
@@ -273,11 +277,53 @@ fn sender_cause(report: &Report) -> String {
     }
 }
 
+/// What has to be true before any advice may be followed. Every message can be forged, and advice
+/// that makes a forged one pass opens the domain to its sender.
+pub fn premise(report: &Report, condition: &Condition) -> Vec<String> {
+    match condition {
+        Condition::OwnMessage => vec![
+            "Only if you, or a provider you use, sent this message. If not, it is forged".into(),
+            "and has to fail.".into(),
+        ],
+        Condition::KnownClient(client) | Condition::FirstRecord(client) => {
+            let mut lines = vec![format!(
+                "Only if {client} is a server of yours or of a provider you use."
+            )];
+            match report.earlier {
+                Some(earlier) => lines.extend([
+                    "It can also be a filter or a forwarder of the receiver. Then leave the record"
+                        .into(),
+                    format!("as it is, and check again with --client {earlier}."),
+                    "If it is neither, this message is forged and has to fail.".into(),
+                ]),
+                None => lines.push("If it is not, this message is forged and has to fail.".into()),
+            }
+            lines
+        }
+    }
+}
+
 /// What to do when there is no record that was proven to help.
 pub fn without_record(report: &Report) -> Vec<String> {
     let from = author(&report.author);
-    match &report.advice.cause {
-        Cause::NotHere | Cause::Unknown => Vec::new(),
+    let alias = report.advice.alias.as_ref().map(|(name, target)| {
+        vec![
+            format!("{name} is an alias (CNAME) of {target}, so no TXT record can be there."),
+            format!(
+                "The owner of {target} has to change the record, or the alias has to go first."
+            ),
+        ]
+    });
+    let steps = match &report.advice.cause {
+        Cause::NotHere => return alias.unwrap_or_default(),
+        Cause::Unknown => return Vec::new(),
+        Cause::OpenRecord => {
+            return vec![
+                "Take out what lets everybody send, and name your own servers in its place.".into(),
+                "Which ones those are cannot be known from one message.".into(),
+            ];
+        }
+        _ if alias.is_some() => alias.unwrap_or_default(),
         Cause::NoAuthor | Cause::SeveralAuthors => {
             vec!["Send with one address in From. No DNS record changes this.".into()]
         }
@@ -294,48 +340,50 @@ pub fn without_record(report: &Report) -> Vec<String> {
                 "Send with a proven domain in From, or prove exactly {from}."
             )]
         }
-        Cause::OnlyOthers(_) => vec![
-            format!("If the message is yours, let the provider that sent it sign for {from}."),
-            "It gives you a record with a selector and a key, which this message does not have."
-                .into(),
+        Cause::OnlyOthers(_) | Cause::NoProof => vec![
+            format!("Let the server or provider that sent it sign for {from}. It gives you a"),
+            "record with a selector and a key, which this message does not have.".into(),
         ],
-        Cause::NoProof => vec![
-            format!("If the message is yours, let the server that sent it sign for {from}."),
-            "It gives you a record with a selector and a key, which this message does not have."
-                .into(),
-        ],
-    }
+    };
+    [premise(report, &Condition::OwnMessage), steps].concat()
 }
 
 fn signature_steps(checked: &dkim::Checked, known_change: bool) -> Vec<String> {
     match &checked.reason {
-        Some(Reason::BodyChanged | Reason::BodyCut | Reason::FieldsChanged) => {
+        Some(
+            Reason::BodyChanged | Reason::BodyMismatch | Reason::BodyCut | Reason::FieldsChanged,
+        ) => {
             let who = if known_change {
                 "A server or mailing list on the way changed the message."
             } else {
-                "A server on the way, or the program that saved the file, changed the message."
+                "A server on the way, or the program that saved the file, can have changed it."
             };
             vec![
                 who.into(),
-                "No DNS record repairs that. It has to pass messages on unchanged, or send them"
+                "No DNS record repairs that. Messages have to be passed on unchanged, or in the"
                     .into(),
-                "in its own name.".into(),
+                "name of the one that changes them.".into(),
             ]
         }
-        Some(
-            Reason::NoKey(_)
-            | Reason::Unusable(_)
-            | Reason::WrongKey
-            | Reason::KeyOrFields
-            | Reason::SeveralKeys(_)
-            | Reason::OtherAlgorithm
-            | Reason::TooShort(_),
-        ) => vec![
+        Some(Reason::NoKey(_) | Reason::Unusable(_) | Reason::SeveralKeys(_)) => vec![
             format!(
-                "Publish the key of the server that signs at {}.",
+                "Look up selector {} at the server or provider that signs your mail. If it knows",
+                checked.selector
+            ),
+            format!(
+                "that selector, publish the record it shows at {}.",
                 checked.key_name()
             ),
-            "Copy the record from that server or provider. The message does not have it.".into(),
+            "The message does not have it.".into(),
+        ],
+        Some(
+            Reason::WrongKey | Reason::KeyOrFields | Reason::OtherAlgorithm | Reason::TooShort(_),
+        ) => vec![
+            format!(
+                "Do not replace the key at {}: other mail can",
+                checked.key_name()
+            ),
+            "depend on it. Give the server that sent this a selector and a key of its own.".into(),
         ],
         _ => vec!["Set up the server that signs. No DNS record repairs this.".into()],
     }
@@ -360,6 +408,11 @@ fn sender_steps(report: &Report) -> Vec<String> {
             lines.extend(report.cost.iter().flat_map(cost_lines));
             lines
         }
+        Some(Problem::TooManyVoids) => {
+            let mut lines = vec!["Take out the hosts that do not exist.".to_owned()];
+            lines.extend(report.cost.as_ref().and_then(gone_line));
+            lines
+        }
         Some(Problem::SeveralRecords { domain, .. }) => vec![
             format!("Make one record of those at {domain}."),
             "They cannot be put together here without a change to what they allow.".into(),
@@ -377,6 +430,20 @@ fn sender_steps(report: &Report) -> Vec<String> {
         }
         _ => vec!["No record was found that makes this message pass.".into()],
     }
+}
+
+/// The hosts in a record that do not exist, when there are any.
+pub fn gone_line(cost: &Cost) -> Option<String> {
+    const SHOWN: usize = 10;
+    let mut gone = cost.gone.clone();
+    gone.sort_unstable();
+    gone.dedup();
+    let names: Vec<String> = gone.iter().take(SHOWN).map(|name| start_of(name)).collect();
+    let more = match gone.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    (!names.is_empty()).then(|| format!("These do not exist: {}{more}.", names.join(", ")))
 }
 
 /// The lookups of a record, term by term.
@@ -400,6 +467,22 @@ pub fn note_text(note: &Note) -> String {
         Note::NoArrival => {
             "The message does not show when it arrived. It was checked as if that was now.".into()
         }
+        Note::UncertainClient(candidates) => {
+            let which = match candidates.as_slice() {
+                [] => "No field that is certain names an address.".to_owned(),
+                [one] => format!("It can be {one}, if your receiver wrote the line with it."),
+                [first, more @ ..] => {
+                    const SHOWN: usize = 3;
+                    let shown: Vec<String> = more.iter().take(SHOWN).map(ToString::to_string).collect();
+                    format!(
+                        "It can be {first}, or one of these if your receiver wrote the line: {}{}.",
+                        shown.join(", "),
+                        if more.len() > SHOWN { " and more below" } else { "" }
+                    )
+                }
+            };
+            format!("Which server handed the message over is not certain. {which}")
+        }
         Note::Recorded => "The DNS answers come from a file. DNS itself was not asked.".into(),
         Note::NotTheWholeStory => {
             "Mail that passes can still be seen as spam, for its content or the reputation of its server.".into()
@@ -412,6 +495,9 @@ pub fn note_text(note: &Note) -> String {
         Note::OlderRules(outcome) => format!(
             "Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC {}.",
             outcome.word()
+        ),
+        Note::Unsigned(domain, 0) => format!(
+            "The signature of {domain} names a length (l=), so text can be added below it. Some receivers refuse that."
         ),
         Note::Unsigned(domain, bytes) => {
             format!("The signature of {domain} names a length (l=) and leaves {bytes} bytes open. Some receivers refuse that.")

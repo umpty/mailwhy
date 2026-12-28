@@ -9,4 +9,6 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
 Cause     SPF of shop.example fails: the record has a mistake in something:else.
-Fix       Correct something:else in the SPF record at shop.example.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Correct something:else in the SPF record at shop.example.

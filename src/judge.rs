@@ -74,6 +74,8 @@ pub struct Judged {
     pub dmarc: Option<dmarc::Checked>,
     /// A check that could not be made may still have proven the author.
     pub open: bool,
+    /// The SPF record lets everybody send, so that it passes proves nothing.
+    pub everybody: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +101,12 @@ pub fn judge(case: &Case<'_>, dns: &dyn Dns) -> Judged {
     let spf = check_spf(case, dns);
     let dkim = dkim::check(&case.hashed, case.at, dns);
     let arc = arc::check(&case.hashed, case.at, dns);
+    let everybody = spf.as_ref().is_ok_and(|spf| {
+        let record = spf.record.as_deref().unwrap_or_default();
+        spf.outcome == spf::Outcome::Pass && spf::allows_everybody(&spf.domain, record, dns)
+    });
     let mut judged = Judged {
+        everybody,
         spf,
         dkim,
         arc,
@@ -193,7 +200,14 @@ impl Judged {
         };
         match dmarc.outcome {
             dmarc::Outcome::Unknown => Verdict::Unknown,
-            _ if !dmarc.aligned.is_empty() => Verdict::Pass,
+            _ if dmarc
+                .aligned
+                .iter()
+                .any(|one| one.by == By::Dkim || !self.everybody) =>
+            {
+                Verdict::Pass
+            }
+            _ if !dmarc.aligned.is_empty() => Verdict::Fail,
             dmarc::Outcome::None if dmarc.failure.is_some() || self.open => Verdict::Unknown,
             _ => Verdict::Fail,
         }

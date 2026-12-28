@@ -9,5 +9,7 @@ DKIM      pass      provider.example, selector p1, which does not count for this
 DMARC     fail      shop.example asks for p=reject
 
 Cause     Only bounce.provider.example and provider.example are proven, and not shop.example.
-Fix       If the message is yours, let the provider that sent it sign for shop.example.
-          It gives you a record with a selector and a key, which this message does not have.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Let the server or provider that sent it sign for shop.example. It gives you a
+          record with a selector and a key, which this message does not have.

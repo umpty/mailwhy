@@ -35,10 +35,10 @@ pub fn sign(message: &str, tags: &str) -> String {
         .split_once('/')
         .unwrap();
     let limit = read.get("l").map(|length| length.parse().unwrap());
-    let (hash, _) = canonical::body(&parsed.body, form(body_form), limit);
+    let (hash, _) = canonical::body(&parsed.body, form(body_form), &[limit]);
     let start = format!(
         "DKIM-Signature: v=1; a=ed25519-sha256; {tags}; bh={}; b=",
-        STANDARD.encode(hash.as_ref())
+        STANDARD.encode(hash[0].as_ref())
     );
     let own = Message::parse(format!("{start}AAAA\nFrom: x\n").as_bytes()).unwrap();
     let signature = Signature::parse(&own.fields[0].text(), Source::Dkim).unwrap();

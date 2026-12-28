@@ -38,17 +38,22 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
 Cause     SPF of shop.example fails: there are 2 SPF records, and only one is allowed.
-Fix       The TXT record at shop.example becomes:
+Fix       Only if 192.0.2.10 is a server of yours or of a provider you use.
+          If it is not, this message is forged and has to fail.
+          The TXT record at shop.example becomes:
 
           v=spf1 mx ip4:192.0.2.10 ~all
 
           It comes in place of:
             v=spf1 mx -all
             v=spf1 ip4:192.0.2.10 ~all
+          It leaves out: -all
 Checked   With this record in DNS this message passes DMARC.
 ```
 
-A record is only shown after it was tried: mailwhy checks the whole message once more with the record in place, and never shows one that does not make it pass. When no record helps, it says what else has to happen.
+A record is only shown after it was tried: mailwhy checks the whole message once more with the record in place. It never shows one that does not make the message pass, that DNS does not accept at that name, or that lets everybody send. When no record helps, it says what else has to happen.
+
+Every message can be forged. Advice that would make a message pass begins with what has to be true first. Read that line before you publish anything.
 
 More examples:
 
@@ -84,19 +89,21 @@ The last line says that nothing else exists. Without it a question that the file
 | Code | Meaning |
 |---|---|
 | 0 | The domain in From is proven, or the records of `--domain` have no mistake |
-| 1 | It is not proven, or a record has a mistake |
+| 1 | It is not proven, or a record has a mistake or lets everybody send |
 | 2 | Wrong usage |
-| 3 | The check could not be finished: a name server did not answer, or the message does not show who sent it |
+| 3 | The check could not be finished: a name server did not answer, or it is not certain which server handed the message over |
 
 `mailwhy --help` describes every option, [docs/json.md](docs/json.md) the JSON. `mailwhy --completions <shell>` prints a completion script and `mailwhy --man` the manual page.
 
 ### What to know
 
-- Only questions to name servers leave the machine. They hold the domains of the message, never an address, a subject or a text. An SPF record can ask for the part of the sender before the `@`. That is left unanswered unless you give `--reveal-sender`.
+- Only questions to name servers leave the machine. They hold the domains of the message and the address of the server that handed it over, and never a mail address, a subject or a text. An SPF record can ask for the part of the sender before the `@`. That is left unanswered unless you give `--reveal-sender`.
 - A question also shows the owner of a domain that somebody looks at the message, as with every program that checks DKIM. `--dns` asks nothing.
 - DNS is asked now, not when the message arrived. After a week the output says so.
-- It believes only the fields that the receiver wrote itself, which are the ones on top, and names that server. When they do not show which server handed the message over, give it with `--client`.
-- A forged message fails for good reasons. A record that lets another server send is shown with the condition that the server is yours.
+- Anybody can write `Received` lines, and those of a stranger stand right below the ones of your receiver. mailwhy goes down from the top and stops at the first line that can be the step from outside. When it is not certain that this line names the client, the client is unknown, the exit code is 3, and you give it with `--client`. That happens with a receiver behind Docker, a load balancer or a filter of its own, where the top line has a private address, and with a server at the same provider as the receiver.
+- To choose the address for `--client`, look for the line that your own receiver wrote when the message came in from outside. The output names the addresses that it can be.
+- With a filter of the receiver in between, the client is that filter. The output then says so as a third possibility.
+- A DMARC record that is proposed asks for `p=none`, and the output names what it leaves out of the old one. Put the old policy back when the reports show that your own mail passes.
 - Passing these checks does not mean the inbox. Content and reputation count too, and one message does not show them.
 - DKIM2 is not checked. The output says so when a message has it.
 

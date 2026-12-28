@@ -10,7 +10,9 @@ DMARC     none      news.shop.example has no record
 
 Cause     shop.example is proven, and nothing in DNS ties news.shop.example to that.
           RFC 9989 asks for a DMARC record at the domain that they share.
-Fix       The TXT record at _dmarc.shop.example becomes:
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          The TXT record at _dmarc.shop.example becomes:
 
           v=DMARC1; p=none
 

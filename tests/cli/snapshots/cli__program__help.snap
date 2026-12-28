@@ -30,7 +30,8 @@ Exit codes:
   2  wrong usage
   3  the check could not be finished
 
-Only questions to name servers leave this machine. They hold the domains of the message.
+Only questions to name servers leave this machine. They hold the domains of the message
+and the address of the server that handed it over.
 
 Example:
   mailwhy message.eml

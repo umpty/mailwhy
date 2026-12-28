@@ -116,6 +116,7 @@ pub struct Remembered<D> {
     answers: RefCell<Answers>,
     started: Instant,
     silences: Cell<usize>,
+    longest: Duration,
 }
 
 impl<D: Dns> Remembered<D> {
@@ -125,6 +126,7 @@ impl<D: Dns> Remembered<D> {
             answers: RefCell::default(),
             started: Instant::now(),
             silences: Cell::new(0),
+            longest: LONGEST,
         }
     }
 
@@ -143,7 +145,7 @@ impl<D: Dns> Dns for Remembered<D> {
         if self.silences.get() >= MOST_SILENCES {
             return Answer::Failed(Failure::Silence);
         }
-        if self.answers.borrow().len() >= MOST_QUESTIONS || self.started.elapsed() > LONGEST {
+        if self.answers.borrow().len() >= MOST_QUESTIONS || self.started.elapsed() > self.longest {
             return Answer::Failed(Failure::Limit);
         }
         let answer = self.source.ask(&question.0, kind);
@@ -156,19 +158,18 @@ impl<D: Dns> Dns for Remembered<D> {
     }
 }
 
-/// The answers of another source with the TXT records at one name replaced.
+/// The answers of another source with other TXT records at one name.
 pub struct Changed<'a> {
     pub source: &'a dyn Dns,
     pub name: &'a str,
-    pub text: &'a str,
+    pub texts: Vec<Vec<u8>>,
 }
 
 impl Dns for Changed<'_> {
     fn ask(&self, name: &str, kind: Kind) -> Answer {
         if name.eq_ignore_ascii_case(self.name) {
             return match kind {
-                Kind::Text => Answer::Found(vec![Value::Text(self.text.as_bytes().to_vec())]),
-                Kind::Alias => Answer::NoData,
+                Kind::Text => Answer::Found(self.texts.iter().cloned().map(Value::Text).collect()),
                 _ => match self.source.ask(name, kind) {
                     Answer::NoName => Answer::NoData,
                     answer => answer,
@@ -229,16 +230,29 @@ mod tests {
     }
 
     #[test]
+    fn stops_after_a_while() {
+        let mut dns = Remembered::new(Counting(Cell::new(0), Answer::NoName));
+        assert_eq!(dns.longest, Duration::from_mins(1));
+        assert_eq!(dns.ask("a.example", Kind::Four), Answer::NoName);
+        dns.longest = Duration::ZERO;
+        assert_eq!(dns.ask("a.example", Kind::Four), Answer::NoName);
+        assert_eq!(
+            dns.ask("b.example", Kind::Four),
+            Answer::Failed(Failure::Limit)
+        );
+        assert_eq!(dns.source.0.get(), 1);
+    }
+
+    #[test]
     fn changes_one_name() {
         let source = Counting(Cell::new(0), Answer::NoName);
         let dns = Changed {
             source: &source,
             name: "a.example",
-            text: "new",
+            texts: vec![b"new".to_vec()],
         };
         assert_eq!(dns.texts("A.example"), Ok(vec![b"new".to_vec()]));
         assert_eq!(dns.texts("b.example"), Ok(Vec::new()));
         assert_eq!(dns.ask("a.example", Kind::Four), Answer::NoData);
-        assert_eq!(dns.ask("a.example", Kind::Alias), Answer::NoData);
     }
 }

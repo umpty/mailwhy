@@ -10,6 +10,7 @@ the signature names two different domains
 the signature expired
 the signature expired on 1970-01-01 00:00 UTC
 the body changed after signing
+the body does not match the signature
 the file has no body to compare
 a part of the signed body is missing
 there is no key in DNS
@@ -56,12 +57,16 @@ notes
 The message arrived 9 days ago, and DNS was asked now. It may have changed since.
 The message does not show when it arrived. It was checked as if that was now.
 The DNS answers come from a file. DNS itself was not asked.
+Which server handed the message over is not certain. No field that is certain names an address.
+Which server handed the message over is not certain. It can be 192.0.2.1, if your receiver wrote the line with it.
+Which server handed the message over is not certain. It can be 192.0.2.1, or one of these if your receiver wrote the line: 192.0.2.1, 192.0.2.1, 192.0.2.1 and more below.
 Mail that passes can still be seen as spam, for its content or the reputation of its server.
 3 more DKIM signatures were not checked.
 It also has DKIM2 signatures, which were not checked.
 The receiver found spf=fail, and this check pass: DNS or the file changed since.
 Receivers that still follow RFC 7489, which RFC 9989 replaced, get DMARC pass.
-The signature of a.example names a length (l=) and leaves 0 bytes open. Some receivers refuse that.
+The signature of a.example names a length (l=), so text can be added below it. Some receivers refuse that.
+The signature of a.example names a length (l=) and leaves 7 bytes open. Some receivers refuse that.
 The key of a.example is marked as a test (t=y), so some receivers ignore it.
 192.0.2.1 has no host name in DNS, and Gmail and others ask for one.
 192.0.2.1 is called a.example, which does not lead back to it. Gmail and others ask for that.
@@ -71,7 +76,7 @@ a.example has several DMARC records, which count as none. Keep one.
 The DMARC record of a.example has no policy (p=) that can be used.
 
 missing
-the message does not show which server handed it over. Give --client
+it is not certain which server handed the message over. Give --client
 the message has no Return-Path. Give --sender
 the envelope sender is empty, and the client gave no name. Give --helo
 
