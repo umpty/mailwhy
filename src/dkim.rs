@@ -46,7 +46,10 @@ pub enum Reason {
     FromNotSigned,
     Identity,
     Expired(Option<Timestamp>),
+    /// The key signed another body than this one.
     BodyChanged,
+    /// The body is not the one in the signature, and nothing tells that the domain signed it.
+    BodyMismatch,
     /// The file has no body, so what was signed is not there to compare.
     BodyMissing,
     /// The length that was signed is more than what is there.
@@ -284,26 +287,45 @@ pub struct Hashed<'a> {
     pub message: &'a Message,
     pub body: &'a [u8],
     hashes: RefCell<BTreeMap<BodyKey, (Vec<u8>, u64)>>,
+    limits: Vec<Option<u64>>,
 }
 
 impl<'a> Hashed<'a> {
     pub fn new(message: &'a Message, body: &'a [u8]) -> Self {
+        let mut limits: Vec<Option<u64>> = signatures(message)
+            .filter_map(|(_, signature)| Some(signature.ok()?.length))
+            .collect();
+        limits.sort_unstable();
+        limits.dedup();
         Self {
             message,
             body,
             hashes: RefCell::default(),
+            limits,
         }
     }
 
+    /// The hash of the body and its length. The first question for a form reads the body once for
+    /// all signatures.
     fn body(&self, form: Form, limit: Option<u64>) -> (Vec<u8>, u64) {
-        self.hashes
-            .borrow_mut()
-            .entry((form, limit))
-            .or_insert_with(|| {
-                let (hash, length) = canonical::body(self.body, form, limit);
-                (hash.as_ref().to_vec(), length)
-            })
-            .clone()
+        if let Some(found) = self.hashes.borrow().get(&(form, limit)) {
+            return found.clone();
+        }
+        let mut limits = self.limits.clone();
+        if !limits.contains(&limit) {
+            limits.push(limit);
+        }
+        let (hashes, length) = canonical::body(self.body, form, &limits);
+        let mut known = self.hashes.borrow_mut();
+        for (limit, hash) in limits.into_iter().zip(hashes) {
+            known.insert((form, limit), (hash.as_ref().to_vec(), length));
+        }
+        known[&(form, limit)].clone()
+    }
+
+    /// Whether the body is the one that a signature was made for.
+    pub fn matches(&self, signature: &Signature) -> bool {
+        self.body(signature.body_form, signature.length).0 == signature.body_hash
     }
 }
 
@@ -360,19 +382,26 @@ pub fn verify(
     } else if signature.length.is_some_and(|signed| signed > length) {
         Some(Reason::BodyCut)
     } else if hash != signature.body_hash {
-        Some(Reason::BodyChanged)
+        Some(Reason::BodyMismatch)
     } else {
         None
     };
-    let reason = reason.or_else(|| {
-        let (reason, published) = judge_key(signature, text, dns);
+    let reason = if matches!(reason, None | Some(Reason::BodyMismatch)) {
+        let (key_reason, published) = judge_key(signature, text, dns);
         if let Some(Published { record, key }) = published {
             checked.record = Some(record);
             checked.bits = key.as_ref().and_then(Key::bits);
             checked.testing = key.is_some_and(|key| key.testing);
         }
+        match (reason, key_reason) {
+            // The rest of the signature is right, so the domain did sign, with another body.
+            (Some(_), None) => Some(Reason::BodyChanged),
+            (Some(reason), Some(_)) => Some(reason),
+            (None, key_reason) => key_reason,
+        }
+    } else {
         reason
-    });
+    };
     checked.outcome = match &reason {
         None => Outcome::Pass,
         Some(Reason::BodyMissing | Reason::TooLong(_) | Reason::Dns(_)) => Outcome::Unknown,

@@ -173,7 +173,8 @@ fn refuses_too_many_mail_servers() {
 
 #[test]
 fn counts_what_a_record_costs() {
-    let zone = "* !nxdomain\nb.example TXT v=spf1 a mx include:c.example -all\n\
+    let zone = "* !nxdomain\na.example A 192.0.2.1\nb.example A 192.0.2.1\nb.example MX 1 b.example.\n\
+                b.example TXT v=spf1 a mx include:c.example -all\n\
                 c.example TXT v=spf1 ip4:192.0.2.1 -all";
     let dns = Recorded::parse(zone.as_bytes()).unwrap();
     let counted = cost(
@@ -217,4 +218,62 @@ fn a_macro_can_stand_for_the_name_of_the_client() {
     );
     let nameless = "a.example TXT v=spf1 exists:%{p}.x.example -all\nunknown.x.example A 127.0.0.2";
     assert_eq!(outcome(nameless), Outcome::Pass);
+}
+
+#[test]
+fn knows_a_record_that_lets_everybody_send() {
+    let names = "* !nxdomain\nopen.example TXT v=spf1 a +all\nhalf.example TXT v=spf1 ip4:0.0.0.0/1 -all\n\
+                 closed.example TXT v=spf1 ip4:192.0.2.0/24 -all\nh.example A 192.0.2.1";
+    let dns = Recorded::parse(names.as_bytes()).unwrap();
+    let everybody = |terms: &str| allows_everybody("a.example", &format!("v=spf1 {terms}"), &dns);
+    for open in [
+        "+all",
+        "all",
+        "-ip4:192.0.2.1 all",
+        "ip4:0.0.0.0/0 -all",
+        "ip6:::/0 -all",
+        "a:h.example/0 -all",
+        "mx:h.example//0 -all",
+        "ip4:0.0.0.0/1 ip4:128.0.0.0/1 -all",
+        "ip6:2000::/3 -all",
+        "ip4:10.0.0.0/6 ip4:20.0.0.0/6 ip4:40.0.0.0/6 -all",
+        "ip6:2000::/4 ip6:3000::/4 -all",
+        "include:open.example -all",
+        "include:half.example ip4:128.0.0.0/1 ~all",
+        "redirect=open.example",
+        "exists:h.example -all",
+    ] {
+        assert!(everybody(open), "{open}");
+    }
+    for closed in [
+        "-all",
+        "~all",
+        "?all",
+        "ip4:192.0.2.0/24 ip4:192.0.2.0/24 -all",
+        "ip4:203.0.0.0/8 -all",
+        "ip6:2001:db8::/32 -all",
+        "-ip4:0.0.0.0/0 all:x",
+        "a:h.example/24 -all",
+        "?include:open.example -all",
+        "include:closed.example -all",
+        "exists:%{i}.h.example -all",
+        "exists:gone.example -all",
+        "-all redirect=open.example",
+    ] {
+        assert!(!everybody(closed), "{closed}");
+    }
+}
+
+#[test]
+fn names_the_hosts_that_are_gone() {
+    let dns = Recorded::parse(b"* !nxdomain\nh.example A 192.0.2.1").unwrap();
+    let two = cost(
+        "a.example",
+        "v=spf1 a:h.example a:x.example mx:y.example -all",
+        &dns,
+    );
+    assert_eq!((two.gone.len(), two.problem), (2, None));
+    let three = cost("a.example", "v=spf1 a a:x.example mx:y.example -all", &dns);
+    assert_eq!(three.gone, ["a.example", "x.example", "y.example"]);
+    assert_eq!(three.problem, Some(Problem::TooManyVoids));
 }

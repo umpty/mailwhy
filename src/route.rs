@@ -36,8 +36,11 @@ pub struct Border {
     pub arrived: Option<Timestamp>,
     /// The client was named by the user.
     pub given: bool,
-    /// Servers of the receiver itself that were passed over.
+    /// Steps between servers of the receiver itself that were passed over.
     pub inside: usize,
+    /// Addresses that may be the client, when it is not certain which one is. Anybody can have
+    /// written all but the first.
+    pub candidates: Vec<IpAddr>,
 }
 
 pub struct Route {
@@ -61,38 +64,55 @@ pub fn find(message: &Message, given: &Given) -> Route {
         .filter(|(_, field)| field.is("Received"))
         .map(|(index, field)| (index, Hop::parse(&field.text())))
         .collect();
-    let at = border(message, &hops);
+    let first = first_from_outside(message, &hops);
+    let given_at = given
+        .client
+        .and_then(|client| hops.iter().position(|(_, hop)| hop.address == Some(client)));
+    let at = given_at.or(first.map(|(at, _)| at));
+    let certain = given_at.is_some() || first.is_some_and(|(_, certain)| certain);
     let hop = at.map(|at| &hops[at].1);
-    let by = hop
-        .and_then(|hop| hop.by.clone())
-        .or_else(|| hops.iter().find_map(|(_, hop)| hop.by.clone()));
+    let known = hop.filter(|_| certain);
+    let public = |at: usize| {
+        let mut found: Vec<IpAddr> = hops
+            .iter()
+            .skip(at)
+            .filter_map(|(_, hop)| hop.address)
+            .filter(|&address| name::is_public(address))
+            .collect();
+        let mut seen = Vec::new();
+        found.retain(|address| {
+            !seen.contains(address) && {
+                seen.push(*address);
+                true
+            }
+        });
+        found
+    };
     let mut border = Border {
-        client: hop.and_then(|hop| hop.address),
-        host: hop.and_then(|hop| hop.host.clone()),
-        helo: hop.and_then(|hop| hop.helo.clone()),
-        by,
+        client: known.and_then(|hop| hop.address),
+        host: known.and_then(|hop| hop.host.clone()),
+        helo: known.and_then(|hop| hop.helo.clone()),
+        by: hop.and_then(|hop| hop.by.clone()),
         arrived: hop
             .and_then(|hop| hop.date)
             .or_else(|| hops.iter().find_map(|(_, hop)| hop.date)),
         given: given.client.is_some(),
         inside: at.unwrap_or(0),
+        candidates: match at {
+            Some(at) if !certain && given.client.is_none() => public(at),
+            _ => Vec::new(),
+        },
     };
-    if let Some(client) = given.client
-        && border.client != Some(client)
-    {
-        border.client = Some(client);
+    if given_at.is_none() && given.client.is_some() {
+        border.client = given.client;
         border.host = None;
         border.helo = None;
     }
     if given.helo.is_some() {
         border.helo.clone_from(&given.helo);
     }
-    let earlier = hops
-        .iter()
-        .skip(at.map_or(0, |at| at + 1))
-        .filter_map(|(_, hop)| hop.address)
-        .filter(|&address| name::is_public(address) && Some(address) != border.client)
-        .collect();
+    let mut earlier = public(at.map_or(0, |at| at + 1));
+    earlier.retain(|&address| Some(address) != border.client);
     let end = at.map_or(0, |at| hops[at].0);
     let claims = claims(message, end, border.by.as_deref());
     let written = message.all("Authentication-Results").count();
@@ -111,45 +131,44 @@ pub fn find(message: &Message, given: &Given) -> Route {
     }
 }
 
-/// The hop where the message came in from outside.
-fn border(message: &Message, hops: &[(usize, Hop)]) -> Option<usize> {
-    let mut last_inside = None;
-    let mut candidate = None;
-    let mut guessed = false;
-    for (at, (_, hop)) in hops.iter().enumerate() {
-        let Some(address) = hop.address.filter(|&address| name::is_public(address)) else {
+/// The first step that can be the one from outside, and whether it certainly is.
+///
+/// Everything above it was written by the receiver. Everything below it was written by the
+/// client when it is the one, so nothing below it is ever a reason to pass it over. Only what the
+/// client cannot choose tells that a step stays inside.
+fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Option<(usize, bool)> {
+    let mut inside_microsoft = false;
+    for (at, (index, hop)) in hops.iter().enumerate() {
+        if !hop.handed || hop.delivered {
             continue;
+        }
+        if is_inside_microsoft(hop) {
+            inside_microsoft = true;
+            continue;
+        }
+        let Some(address) = hop.address.filter(|&address| name::is_public(address)) else {
+            return Some((at, false));
         };
-        if hop.signed_in && last_inside.is_some() {
-            break;
-        }
-        match stays_inside(hop) {
-            Inside::No => {
-                candidate = Some((at, address));
-                break;
-            }
-            Inside::ByFoundName => last_inside = Some((at, address)),
-            Inside::ByOwnWord => {
-                last_inside = Some((at, address));
-                guessed = true;
-            }
-        }
+        // A note that names this very client tells that it is the one: had the client written
+        // the note itself, it would still be true.
+        let noted = noted(message, *index) == Some(address);
+        let alone = at + 1 == hops.len();
+        let certain = noted || (!inside_microsoft && (alone || !may_be_inside(hop)));
+        return Some((at, certain));
     }
-    let candidate = candidate.or(last_inside);
-    // The receiver may have written down which address it checked. That settles which of its own
-    // hops is the one, and never points at a hop below them.
-    let limit = candidate.map_or(0, |(at, _)| at);
-    let end = hops.get(limit).map_or(0, |(index, _)| *index);
-    let settled = noted(message, end).and_then(|noted| {
-        hops.iter()
-            .take(limit + 1)
-            .position(|(_, hop)| hop.address == Some(noted))
-    });
-    match settled {
-        Some(at) => Some(at),
-        None if guessed => None,
-        None => candidate.map(|(at, _)| at),
-    }
+    None
+}
+
+/// Exchange Online hands messages on between addresses that no customer can have. Mail between
+/// two of its customers never leaves them, so the note about the client is needed as well.
+fn is_inside_microsoft(hop: &Hop) -> bool {
+    const SECOND: [u16; 6] = [0x1086, 0x1096, 0x10a6, 0x10b6, 0x10c6, 0x10d6];
+    let own = matches!(hop.address, Some(IpAddr::V6(address))
+        if address.segments()[0] == 0x2603 && SECOND.contains(&address.segments()[1]));
+    own && hop
+        .by
+        .as_deref()
+        .is_some_and(|by| same_receiver(by, "outlook.com"))
 }
 
 /// Providers that receive mail under several domains of their own.
@@ -167,35 +186,28 @@ fn same_receiver(one: &str, other: &str) -> bool {
             .any(|names| names.contains(&one.as_str()) && names.contains(&other.as_str()))
 }
 
-enum Inside {
-    No,
-    /// The receiver looked up the name of the address, and it is one of its own.
-    ByFoundName,
-    /// The other side only said so itself.
-    ByOwnWord,
-}
-
-fn stays_inside(hop: &Hop) -> Inside {
+/// Whether the client has a name like that of the receiver. It can be another server of the
+/// receiver, or a stranger at the same provider.
+fn may_be_inside(hop: &Hop) -> bool {
     let Some(by) = &hop.by else {
-        return Inside::No;
+        return false;
     };
-    match (&hop.host, &hop.helo) {
-        (Some(host), _) if same_receiver(host, by) => Inside::ByFoundName,
-        (None, Some(helo)) if same_receiver(helo, by) => Inside::ByOwnWord,
-        _ => Inside::No,
-    }
+    [&hop.host, &hop.helo]
+        .into_iter()
+        .flatten()
+        .any(|name| same_receiver(name, by))
 }
 
-/// The address in the topmost note about SPF, when it is above the end of the trusted part or
-/// directly below it, where some servers put it.
+/// The address in the topmost note about SPF, which is above the step from outside or directly
+/// below it. A note further down is not looked at when the first one names no address.
 fn noted(message: &Message, end: usize) -> Option<IpAddr> {
     message
         .fields
         .iter()
         .enumerate()
         .take_while(|(index, field)| *index <= end || is_trace(field))
-        .filter(|(_, field)| field.is("Received-SPF") || field.is("Authentication-Results"))
-        .find_map(|(_, field)| claims::address(&field.text()))
+        .find(|(_, field)| field.is("Received-SPF") || field.is("Authentication-Results"))
+        .and_then(|(_, field)| claims::address(&field.text()))
 }
 
 fn is_trace(field: &crate::message::Field) -> bool {

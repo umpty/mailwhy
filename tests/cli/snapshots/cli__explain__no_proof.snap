@@ -9,6 +9,8 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
 Cause     Nothing proves that the message comes from shop.example.
-Fix       If the message is yours, let the server that sent it sign for shop.example.
-          It gives you a record with a selector and a key, which this message does not have.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Let the server or provider that sent it sign for shop.example. It gives you a
+          record with a selector and a key, which this message does not have.
 Note      192.0.2.99 has no host name in DNS, and Gmail and others ask for one.

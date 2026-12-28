@@ -10,6 +10,8 @@ DMARC     fail      shop.example asks for p=reject
 
 Cause     The signature of shop.example fails: the body changed after signing.
           Without the last 2 lines of the body it is right.
-Fix       A server or mailing list on the way changed the message.
-          No DNS record repairs that. It has to pass messages on unchanged, or send them
-          in its own name.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          A server or mailing list on the way changed the message.
+          No DNS record repairs that. Messages have to be passed on unchanged, or in the
+          name of the one that changes them.

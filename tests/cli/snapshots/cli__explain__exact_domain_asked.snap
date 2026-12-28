@@ -9,10 +9,13 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=quarantine
 
 Cause     shop.example is proven, and the DMARC record asks for exactly news.shop.example.
-Fix       The TXT record at _dmarc.shop.example becomes:
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          The TXT record at _dmarc.shop.example becomes:
 
           v=DMARC1; p=quarantine; aspf=r
 
           It comes in place of:
             v=DMARC1; p=quarantine; aspf=s
+          It leaves out: aspf=s
 Checked   With this record in DNS this message passes DMARC.

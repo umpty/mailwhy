@@ -26,6 +26,7 @@ fn reasons() -> Vec<Reason> {
         Reason::Expired(None),
         Reason::Expired(Some(Timestamp::UNIX_EPOCH)),
         Reason::BodyChanged,
+        Reason::BodyMismatch,
         Reason::BodyMissing,
         Reason::BodyCut,
         Reason::NoKey(None),
@@ -78,12 +79,16 @@ fn notes() -> Vec<Note> {
         Note::Old(9),
         Note::NoArrival,
         Note::Recorded,
+        Note::UncertainClient(Vec::new()),
+        Note::UncertainClient(vec![client]),
+        Note::UncertainClient(vec![client; 6]),
         Note::NotTheWholeStory,
         Note::MoreSignatures(3),
         Note::LaterSignatures,
         Note::SaidOtherwise("spf", "fail".into(), "pass"),
         Note::OlderRules(dmarc::Outcome::Pass),
         Note::Unsigned(domain(), 0),
+        Note::Unsigned(domain(), 7),
         Note::TestKey(domain()),
         Note::NoHostName(client),
         Note::HostNameOneWay(client, domain()),
@@ -142,6 +147,7 @@ fn a_long_list_says_how_much_is_missing() {
         lookups: 40,
         terms,
         problem: None,
+        gone: Vec::new(),
     });
     assert_eq!(lines.len(), 32);
     assert!(lines[31].contains("10 terms more"));

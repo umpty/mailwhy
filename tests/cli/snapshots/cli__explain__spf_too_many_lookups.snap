@@ -9,7 +9,9 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
 Cause     SPF of shop.example fails: the record needs more than 10 DNS lookups.
-Fix       Remove what you do not use, down to 10 lookups.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Remove what you do not use, down to 10 lookups.
           Which of these you still need cannot be known from one message.
            11  lookups in all
             1  a:h0.shop.example

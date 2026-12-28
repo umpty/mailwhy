@@ -4,6 +4,7 @@ expression: text
 ---
 Domain    shop.example
 SPF       found     v=spf1 include:list.example ip4:192.0.2.1 -all
+                    These do not exist: list.example.
                       2  lookups in all
                       2  include:list.example
 DMARC     found     shop.example asks for p=reject

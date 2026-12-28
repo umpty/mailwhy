@@ -9,7 +9,9 @@ DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
 Cause     SPF of shop.example fails: the record has a mistake in ipv4:192.0.2.10.
-Fix       The TXT record at shop.example becomes:
+Fix       Only if 192.0.2.10 is a server of yours or of a provider you use.
+          If it is not, this message is forged and has to fail.
+          The TXT record at shop.example becomes:
 
           v=spf1 ip4:192.0.2.10 -all
 

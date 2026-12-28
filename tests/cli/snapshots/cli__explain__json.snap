@@ -3,6 +3,7 @@ source: tests/cli/explain.rs
 expression: "serde_json::to_string_pretty(&value).unwrap()"
 ---
 {
+  "alias": null,
   "arc": {
     "reason": "signature 2: the body changed after signing",
     "result": "fail",
@@ -16,6 +17,7 @@ expression: "serde_json::to_string_pretty(&value).unwrap()"
     "according_to": "mx.receiver.example",
     "address": "203.0.113.5",
     "arrived": "2025-12-01T10:00:05Z",
+    "candidates": [],
     "given": false,
     "helo": "mail.list.example",
     "host": "mail.list.example",
@@ -23,11 +25,11 @@ expression: "serde_json::to_string_pretty(&value).unwrap()"
   },
   "dkim": [
     {
-      "bits": null,
+      "bits": 2048,
       "counts": false,
       "domain": "shop.example",
       "reason": "the body changed after signing",
-      "record": null,
+      "record": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApm8wz4cqaL/3FACgVC82WU7l6N/zpS9Vr/YY+8VoksprPb5M7V6XCsuO9HKVNKSlF5XyA55McqRzQ1OdtPCtDUCdjYKY7B+TU62i8nWCWtQbcat8kdB130RVP64kkxsEHCrHtLXE0PE31X0moI4o5HdNC8jmv5I4CfLLHRzeX6acz8j4aYZIY9JBW1fytxrqUuk23a+1CQJ/lQptF+4DppuVgSCmO2CqlJnwaJ/HLezJU/+K4z3qOfH7kJR19BHTUJNzXuTCNcJrLBypnKM9UjuNO2y7QUZQft/efmx/+9hJk32+jvXZNiT1VzXi1J+y1J7PXBYXuSaJ61Ty7J8VkwIDAQAB",
       "result": "fail",
       "selector": "s1"
     }
@@ -53,6 +55,7 @@ expression: "serde_json::to_string_pretty(&value).unwrap()"
   "spf": {
     "counts": false,
     "domain": "list.example",
+    "everybody": false,
     "lookups": 0,
     "reason": null,
     "record": "v=spf1 ip4:203.0.113.5 -all",
@@ -60,9 +63,11 @@ expression: "serde_json::to_string_pretty(&value).unwrap()"
     "term": "ip4:203.0.113.5"
   },
   "steps": [
-    "A server on the way, or the program that saved the file, changed the message.",
-    "No DNS record repairs that. It has to pass messages on unchanged, or send them",
-    "in its own name."
+    "Only if you, or a provider you use, sent this message. If not, it is forged",
+    "and has to fail.",
+    "A server on the way, or the program that saved the file, can have changed it.",
+    "No DNS record repairs that. Messages have to be passed on unchanged, or in the",
+    "name of the one that changes them."
   ],
   "unknown": false
 }

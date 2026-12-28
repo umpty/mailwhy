@@ -73,19 +73,22 @@ pub(super) fn drafts(
         Some(_) => Vec::new(),
     };
     let mut drafts = Vec::new();
+    // A repair can let a stranger pass as well as a new term can, so each has the condition.
+    let draft = |text: String, added: bool| Draft {
+        condition: Some(Condition::KnownClient(client)),
+        added,
+        ..Draft::new(text)
+    };
     for base in bases {
-        drafts.push(Draft::new(&base));
+        drafts.push(draft(base.clone(), false));
         for term in terms(client, border, dns) {
-            for text in with(&base, &term) {
-                let condition = Some(Condition::KnownClient(client));
-                drafts.push(Draft {
-                    condition,
-                    ..Draft::new(text)
-                });
-            }
+            drafts.extend(with(&base, &term).into_iter().map(|text| draft(text, true)));
         }
     }
-    drafts.retain(|draft| spf::cost(domain, &draft.text, dns).problem.is_none());
+    drafts.retain(|draft| {
+        spf::cost(domain, &draft.text, dns).problem.is_none()
+            && !spf::allows_everybody(domain, &draft.text, dns)
+    });
     drafts
 }
 
@@ -94,6 +97,7 @@ fn first_record(client: IpAddr, border: &Border, dns: &dyn Dns) -> Vec<Draft> {
         .into_iter()
         .map(|term| Draft {
             condition: Some(Condition::FirstRecord(client)),
+            added: true,
             ..Draft::new(format!("v=spf1 {term} ~all"))
         })
         .collect()
@@ -247,6 +251,19 @@ pub(super) fn is_meant(text: &[u8]) -> bool {
     start.contains("spf1")
 }
 
+/// The terms of a record, written the way they should be.
+pub(super) fn parts(record: &str) -> Vec<String> {
+    let plain = without_marks(record);
+    let start = plain
+        .to_ascii_lowercase()
+        .find("spf1")
+        .map_or(0, |at| at + "spf1".len());
+    joined(&plain[start..])
+        .iter()
+        .map(|term| repaired_term(term))
+        .collect()
+}
+
 /// Texts at the domain that were meant to be its SPF record, written the way they should be.
 fn damaged(domain: &str, dns: &dyn Dns) -> Option<Vec<String>> {
     let texts = dns.texts(domain).ok()?;
@@ -260,10 +277,7 @@ fn damaged(domain: &str, dns: &dyn Dns) -> Option<Vec<String>> {
 
 /// Corrects the mistakes that people make most. The result can be read, or there is none.
 fn repaired(record: &str) -> Option<String> {
-    let plain = record
-        .replace(['"', '\\', '\u{201c}', '\u{201d}'], "")
-        .replace(['\u{2013}', '\u{2014}', '\u{2212}'], "-")
-        .replace([',', ';', '\t', '\u{a0}'], " ");
+    let plain = without_marks(record);
     let start = plain.to_ascii_lowercase().find("spf1")? + "spf1".len();
     let mut kept = vec!["v=spf1".to_owned()];
     for word in joined(&plain[start..]) {
@@ -274,6 +288,13 @@ fn repaired(record: &str) -> Option<String> {
     }
     let text = kept.join(" ");
     Record::parse(&text).is_ok().then_some(text)
+}
+
+fn without_marks(record: &str) -> String {
+    record
+        .replace(['"', '\\', '\u{201c}', '\u{201d}'], "")
+        .replace(['\u{2013}', '\u{2014}', '\u{2212}'], "-")
+        .replace([',', ';', '\t', '\u{a0}'], " ")
 }
 
 /// The terms, with a space inside of one taken out: `ip4: 192.0.2.1` is one term, and

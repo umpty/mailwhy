@@ -17,8 +17,10 @@ pub struct Hop {
     pub address: Option<IpAddr>,
     /// The server that wrote the field.
     pub by: Option<String>,
-    /// The other side signed in, so it was a program that sends mail and not a server.
-    pub signed_in: bool,
+    /// Somebody handed the message over. Without this the server passed it on to itself.
+    pub handed: bool,
+    /// It came by LMTP, which only the servers of one receiver speak to each other (RFC 2033).
+    pub delivered: bool,
     pub date: Option<Timestamp>,
 }
 
@@ -40,23 +42,47 @@ impl Hop {
             ..Self::default()
         };
         let mut clause = "";
+        let mut seen: Vec<String> = Vec::new();
+        let mut value_follows = false;
         let mut from = Vec::new();
         let mut comments = Vec::new();
+        let mut doubled = false;
         for token in tokens {
             match token {
-                Token::Word(word) if is_clause(word) => clause = word,
-                Token::Word(word) if clause.eq_ignore_ascii_case("from") => from.push(word),
-                Token::Word(word) if clause.eq_ignore_ascii_case("by") => {
-                    hop.by = hop.by.or_else(|| name::domain(word));
+                // The word after a clause is its value, whatever it is: a client can call itself
+                // `by` or `with`.
+                Token::Word(word) if !value_follows && is_clause(word) => {
+                    clause = word;
+                    value_follows = true;
+                    let name = word.to_ascii_lowercase();
+                    doubled |=
+                        matches!(name.as_str(), "from" | "by" | "with") && seen.contains(&name);
+                    seen.push(name);
                 }
-                Token::Word(word) if clause.eq_ignore_ascii_case("with") => {
-                    hop.signed_in |= signs_in(word);
+                Token::Word(word) => {
+                    if clause.eq_ignore_ascii_case("from") {
+                        from.push(word);
+                    } else if clause.eq_ignore_ascii_case("by") && value_follows {
+                        hop.by = name::domain(word);
+                    } else if clause.eq_ignore_ascii_case("with") && value_follows {
+                        hop.delivered = word.to_ascii_uppercase().starts_with("LMTP");
+                    }
+                    value_follows = false;
                 }
                 Token::Comment(comment) if clause.eq_ignore_ascii_case("from") => {
                     comments.push(comment);
                 }
-                Token::Word(_) | Token::Comment(_) => {}
+                Token::Comment(_) => {}
             }
+        }
+        hop.handed = seen.iter().any(|name| name == "from");
+        if doubled {
+            // The client may have written a part of this line itself.
+            return Self {
+                handed: true,
+                date: hop.date,
+                ..Self::default()
+            };
         }
         hop.other_side(&from, &comments);
         hop
@@ -65,12 +91,20 @@ impl Hop {
     fn other_side(&mut self, from: &[&str], comments: &[&str]) {
         let first = from.first().copied().unwrap_or_default();
         let given = comments.iter().find_map(|comment| helo_in(comment));
-        for comment in comments {
-            if let Some((host, address)) = address_in(comment) {
+        let mut found: Vec<(Option<String>, IpAddr)> = comments
+            .iter()
+            .filter_map(|comment| address_in(comment))
+            .collect();
+        found.dedup_by(|one, other| one.1 == other.1);
+        match found.len() {
+            0 => {}
+            1 => {
+                let (host, address) = found.remove(0);
                 self.address = Some(address);
                 self.host = host.and_then(|host| name::domain(&host));
-                break;
             }
+            // The client can put an address in its own name, so two leave open which is right.
+            _ => return,
         }
         if given.is_some() {
             // Exim and qmail: the name before the comment is the one that the server found.
@@ -94,21 +128,6 @@ fn is_clause(word: &str) -> bool {
     ["from", "by", "via", "with", "id", "for"]
         .iter()
         .any(|clause| word.eq_ignore_ascii_case(clause))
-}
-
-/// `ESMTPA`, `ESMTPSA` and the like (RFC 3848).
-fn signs_in(word: &str) -> bool {
-    let word = word.to_ascii_uppercase();
-    [
-        "ESMTPA",
-        "ESMTPSA",
-        "LMTPA",
-        "LMTPSA",
-        "UTF8SMTPA",
-        "UTF8SMTPSA",
-        "ASMTP",
-    ]
-    .contains(&word.as_str())
 }
 
 /// Splits into words and comments, and finds the date after the last `;`.
@@ -183,7 +202,15 @@ fn helo_in(comment: &str) -> Option<String> {
 }
 
 /// `host [address]`, `[address]:port`, `address` or `user@address`.
+/// What the client calls itself is not looked at.
 fn address_in(comment: &str) -> Option<(Option<String>, IpAddr)> {
+    let comment = comment.split("helo=").next().unwrap_or(comment);
+    if ["HELO", "EHLO"]
+        .iter()
+        .any(|word| comment.trim_start().starts_with(word))
+    {
+        return None;
+    }
     if let Some(open) = comment.find('[') {
         let close = open + comment[open..].find(']')?;
         let address = number(&comment[open + 1..close])?;
@@ -347,11 +374,38 @@ mod tests {
     }
 
     #[test]
-    fn notices_who_signed_in() {
-        assert!(
-            Hop::parse("from [10.0.0.1] (x [203.0.113.9]) by a.example with ESMTPSA").signed_in
-        );
-        assert!(!Hop::parse("from x (x [203.0.113.9]) by a.example with ESMTPS").signed_in);
+    fn knows_the_steps_inside_a_receiver() {
+        let hop =
+            Hop::parse("by 2002:a05:7010:1::1 with SMTP id x; Mon, 1 Dec 2025 10:00:00 +0000");
+        assert!(!hop.handed);
+        assert!(!Hop::parse("(qmail 1 invoked by uid 89); 1 Dec 2025 10:00:00 -0000").handed);
+        let hop = Hop::parse("from a.example by a.example with LMTP id x for <b@a.example>");
+        assert!(hop.handed && hop.delivered && hop.address.is_none());
+        assert!(!Hop::parse("from a (a [203.0.113.9]) by b.example with ESMTPS").delivered);
+    }
+
+    /// The client chooses its own name, and some servers write it down as it is.
+    #[test]
+    fn a_client_cannot_write_its_own_address() {
+        for (name, address) in [
+            ("by (unknown [203.0.113.66])", "203.0.113.66"),
+            ("with (unknown [203.0.113.66])", "203.0.113.66"),
+            ("[192.0.2.10] (unknown [203.0.113.66])", "203.0.113.66"),
+            ("[203.0.113.66] (helo=[192.0.2.10])", "203.0.113.66"),
+            ("unknown (HELO [192.0.2.10]) (203.0.113.66)", "203.0.113.66"),
+            ("x([192.0.2.10]) (unknown [203.0.113.66])", ""),
+            ("x (192.0.2.10) (unknown [203.0.113.66])", ""),
+            ("x by b.example with LMTP (unknown [203.0.113.66])", ""),
+            ("x from y (y [192.0.2.10]) (unknown [203.0.113.66])", ""),
+        ] {
+            let hop = Hop::parse(&format!("from {name} by mx.example with ESMTP id 1"));
+            assert_eq!(
+                hop.address.map(|one| one.to_string()),
+                some(address),
+                "{name}"
+            );
+            assert!(hop.handed && !hop.delivered, "{name}");
+        }
     }
 
     #[test]

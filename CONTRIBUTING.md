@@ -22,7 +22,7 @@ docker run --rm --network none mailwhy-compare --cases 5000 --seed 1
 docker run --rm --network none --entrypoint /tools/bin/python mailwhy-compare suite.py /suite/test/rfc7208-tests.yml
 ```
 
-The first makes messages with every kind of fault and compares the results with mail-auth, mailauth, pyspf and dkimpy. It also puts each proposed record in place and asks two of them again. The second runs the test suite of the SPF standard. A worker does both every week, see `.github/workflows/compare.yml`.
+The first makes messages with every kind of fault and compares the results with mail-auth, mailauth, pyspf and dkimpy. It puts lines of a stranger below those of the receiver and looks whether they are believed. It also loads every proposed record in NSD and asks two of the others again. The second runs the test suite of the SPF standard. A worker does both every week, see `.github/workflows/compare.yml`.
 
 `compare/fixtures.py` makes the signed messages in `tests/messages`. The keys are thrown away, so a new set replaces all of them:
 

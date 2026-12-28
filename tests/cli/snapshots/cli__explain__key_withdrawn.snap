@@ -9,5 +9,8 @@ DKIM      fail      shop.example, selector s1: the key was withdrawn (p= is empt
 DMARC     fail      shop.example asks for p=reject
 
 Cause     The signature of shop.example fails: the key was withdrawn (p= is empty).
-Fix       Publish the key of the server that signs at s1._domainkey.shop.example.
-          Copy the record from that server or provider. The message does not have it.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Look up selector s1 at the server or provider that signs your mail. If it knows
+          that selector, publish the record it shows at s1._domainkey.shop.example.
+          The message does not have it.

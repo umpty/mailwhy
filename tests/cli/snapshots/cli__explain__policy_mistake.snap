@@ -15,5 +15,7 @@ Advice    The TXT record at _dmarc.shop.example becomes:
 
           It comes in place of:
             v=dmarc1, p=reject; rua=mailto:reports@shop.example
+          It leaves out: p=reject
+          Put that policy back when the reports show that your own mail passes.
 Checked   With this record in DNS this message passes DMARC.
 Note      Mail that passes can still be seen as spam, for its content or the reputation of its server.

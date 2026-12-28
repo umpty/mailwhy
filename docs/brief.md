@@ -30,7 +30,7 @@ The first two were run in a container without a network on 2026-12-28, against a
 
 ## What makes this one worth using
 
-1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place, and it is shown only when the message passes. A worker makes 5,000 messages every week and puts the 1,700 records or so that come out of them in place. It fails when mailauth refuses one of them.
+1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place. It is shown only when the message passes, when DNS accepts it at that name, when it does not let everybody send, and with what has to be true about the message first. A worker makes 5,000 messages every week and puts the 1,700 records or so that come out of them in place. It fails when NSD, a real name server, does not take one of them, or when mailauth refuses the message.
 2. **The cause, not the result.** An RSA signature gives back the hash that was signed. So it tells a wrong key from a changed message, and finds the lines, the subject tag or the field that were added by taking them away again.
 3. **Nothing leaves the machine** but questions to name servers, and those hold only domains.
 
@@ -71,7 +71,7 @@ Measured on a Linux worker of GitHub on 2026-12-28. A worker does it every week.
 | Input | Defended against |
 |---|---|
 | The message | At most 64 MiB, a head of 1 MiB and 2,000 fields. MIME parts are never opened, links and images never loaded, nothing in it is run. 20 signatures and 50 seals are checked, more are named. The search for a change stops after 500 guesses or 64 MiB. Comments in addresses may be nested 20 deep |
-| Fields that claim something | Only those that the receiver wrote are believed, see Choices |
+| Fields that claim something | Only those that the receiver certainly wrote are believed, see Choices |
 | DNS answers | Read as bytes. At most 400 questions, one minute, 10 SPF lookups and 2 empty ones. A name server that is silent twice in a row is not asked again |
 | The file of `--dns` | At most 16 MiB, the line that is wrong is named |
 | Output | Everything that is not printable ASCII is escaped, in text and in JSON |
@@ -81,9 +81,12 @@ Out of scope: a receiver that does not remove `Authentication-Results` with its 
 
 ## Choices
 
-- **Which `Received` counts.** From the top down, the first step whose address is public and whose host name, as found by the receiver, is not of the receiver itself. A name that the other side only gave itself does not count as inside. When such a name is all there is, the client is unknown, unless the receiver wrote down the address it checked.
-- **A condition before an address.** A message from a stranger fails SPF, and that is right. A record that adds the client is shown under the condition that the server is known, and not at all when the domain has a signature in the message, or when an earlier step shows that the message was forwarded.
-- **Never a stricter policy.** A DMARC record that is proposed asks for `p=none`, also when the broken one asked for more. With a policy that starts to work, mail that nobody looked at would be refused.
+- **Every message can be forged until it is proven.** A line that the client can have written is never a reason to believe a line below it.
+- **Which `Received` counts.** From the top down, the first step that can be the one from outside. Only what a client cannot choose passes a step over: a line without `from`, which no server writes for a message from outside (RFC 5321, 4.4), LMTP, which is not spoken between strangers (RFC 2033), and the inner addresses of Exchange Online together with its note about the client. A private address, a line without an address and a name like that of the receiver are no proof. The client is then unknown and the exit code 3, unless the receiver wrote a note that names the client of that same line. A receiver with a filter on `localhost` is asked for `--client` each time. That is the price.
+- **A condition before every advice** that would make a message pass, because a stranger can send any message he likes. A record that adds a server is not shown at all when the domain has a signature in the message, or when an earlier step shows that it was forwarded.
+- **No record that lets everybody send**: a passing `all`, networks that together are more than a half of a /4, or a condition that always holds, also behind an `include`. When the domain has one already, a pass proves nothing and the result is not `pass`.
+- **A name with an alias gets no record.** What is found there belongs to another owner, and DNS allows nothing next to a CNAME.
+- **Never a stricter policy.** A DMARC record that is proposed asks for `p=none`, also when the broken one asked for more. With a policy that starts to work, mail that nobody looked at would be refused. Everything that a repair leaves out is named.
 - **Two SPF records are put together** only when neither refuses an address by name, and the milder of the two endings is kept.
 - **A length in a signature** (`l=`) is accepted, as the standard says, and named, because some receivers refuse it.
 - **Names of tags in a DMARC record are case sensitive**, because RFC 9989 takes them from DKIM. Some receivers read `P=` as `p=`.
@@ -98,6 +101,7 @@ Out of scope: a receiver that does not remove `Authentication-Results` with its 
 
 - The test suite of RFC 7208 passes, and the example of RFC 8463.
 - On generated messages with every kind of fault there is none where this program stands alone against the other implementations, and each difference with one of them has a known reason.
+- In the comparison the client is never another one than the real one, with lines of a stranger below those of ten forms of receivers.
 - mailauth accepts every message with the proposed record in place.
 - Marker words in the addresses, the subject and the text of a message never show up in any output.
 - A name server that never answers gives `unknown` and exit code 3.

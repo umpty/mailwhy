@@ -10,6 +10,9 @@ from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 SELECTOR = "s1"
 CLIENT = "203.0.113.9"
 CLIENT_SIX = "2001:db8:9::9"
+# Nobody allows this one, except for a record that allows too much.
+STRANGER = "192.0.2.66"
+DATE = "Mon, 1 Dec 2025 10:00:05 +0000"
 
 
 def rsa_key(bits):
@@ -73,7 +76,7 @@ class Case:
         self.number = number
         self.own = own
         self.provider = provider
-        self.client = self.pick(CLIENT, CLIENT, CLIENT, CLIENT_SIX)
+        self.client = self.pick(CLIENT, CLIENT, CLIENT, CLIENT_SIX, STRANGER)
         self.helo = f"mail.{provider}"
 
     def build(self):
@@ -88,7 +91,11 @@ class Case:
         message = self.change(message)
         if self.random.random() < 0.3:
             message = self.forward(message)
+        head, certain = self.received()
+        message = head.encode() + message
         return {
+            "certain": certain,
+            "given": self.random.random() < 0.5,
             "number": self.number,
             "message": base64.b64encode(message).decode(),
             "client": self.client,
@@ -96,6 +103,41 @@ class Case:
             "sender": f"user.name@{self.sender}",
             "author": self.author,
         }
+
+    def received(self):
+        """The fields that the receiver put on top, and whether they show the client for certain."""
+        client, helo, by = self.client, self.helo, "mx.receiver.test"
+        shown = f"IPv6:{client}" if ":" in client else client
+        outside = f"Received: from {helo} (unknown [{shown}])\r\n\tby {by} (Postfix) with ESMTPS id 1; {DATE}\r\n"
+        own = [
+            # Certain: the step from outside is on top, or below what cannot be from outside.
+            (outside, True),
+            (f"Received: from {by} by {by} with LMTP id 2; {DATE}\r\n{outside}", True),
+            (f"Received: by 2002:a05:7010:1::1 with SMTP id 3; {DATE}\r\n{outside}", True),
+            (f"Received: from {client} (EHLO {helo})\r\n by 10.1.2.3 with SMTPs; {DATE}\r\n", True),
+            (
+                "Received: from AM0PR01.eurprd01.prod.outlook.com (2603:10a6:208::1) by\r\n"
+                f" VI1PR01.eurprd01.prod.outlook.com with HTTPS; {DATE}\r\n"
+                f"Authentication-Results: spf=none (sender IP is {client}) smtp.mailfrom=x.test\r\n"
+                f"Received: from {helo} ({client}) by DB1.mail.protection.outlook.com (10.1.2.3)\r\n"
+                f" with Microsoft SMTP Server id 15.20; {DATE}\r\n", True,
+            ),
+            # Not certain: a stranger can be the client in each of these.
+            (f"Received: from {helo} (unknown [172.17.0.1]) by {by} (Postfix) with ESMTP; {DATE}\r\n", False),
+            (f"Received: from {helo} by {by} with ESMTP; {DATE}\r\n", False),
+            (f"Received: from localhost (localhost [127.0.0.1]) by {by} with ESMTP; {DATE}\r\n", False),
+            (f"Received: from {helo} (vps.receiver.test [{shown}]) by {by} with ESMTP; {DATE}\r\n", False),
+            (f"Received: from x([{CLIENT}]) (unknown [{shown}]) by {by} with ESMTP; {DATE}\r\n", None),
+        ]
+        head, certain = self.pick(*own)
+        forged = [
+            f"Received: from {helo} ({helo} [{CLIENT}]) by {by} (Postfix) with ESMTPS id 4; {DATE}\r\n",
+            f"Received-SPF: pass client-ip={CLIENT}; helo={helo}\r\n",
+            f"Authentication-Results: {by}; spf=pass (sender IP is {CLIENT}); dmarc=pass\r\n",
+            f"Received: from {helo} ([10.0.0.1]) by {by} with LMTP id 5; {DATE}\r\n",
+        ]
+        below = "".join(self.pick(*forged) for _ in range(self.pick(0, 1, 2, 3)))
+        return f"Return-Path: <user.name@{self.sender}>\r\n{head}{below}", certain
 
     def message(self):
         lines = [
@@ -194,7 +236,15 @@ class Case:
         text = space.join(["v=spf1", *terms, end]).rstrip(" ") if end else space.join(["v=spf1", *terms])
         self.maker.add(name, "TXT", text)
 
+    def alias(self, name):
+        """Another owner has the record, and this name leads to it."""
+        target = f"v{self.random.randrange(10**9)}.vendor.test"
+        self.maker.add(name, "CNAME", f"{target}.")
+        return target
+
     def spf(self, name):
+        if name.startswith("bounce.") and self.random.random() < 0.2:
+            name = self.alias(name)
         fate = self.random.random()
         self.maker.add(name, "TXT", "some-other-text=1")
         if fate < 0.12:
@@ -217,7 +267,11 @@ class Case:
         """Records with a mistake that people make, for a client that they were meant to allow."""
         good = f"ip4:{CLIENT} ip6:{CLIENT_SIX}"
         gone = f"gone{self.random.randrange(10**9)}.{self.own}"
+        everybody = self.pick("+all", "all", "ip4:0.0.0.0/0 ip6:::/0 -all", "ip4:0.0.0.0/1 ip4:128.0.0.0/1 -all")
         return self.pick(
+            [f"v=spf1 ipv4:{CLIENT} {everybody}"], [f"v=spf1 include:{gone} {everybody}"],
+            [f"v=spf1 {good} {everybody}", f"v=spf1  {good} {everybody}"], [f"v=spf1 {everybody}"],
+            [f"v=spf1 ipv4:{CLIENT} ip4:192.0.0.0/8 -all"],
             [f"v=spf1 {good} -all", "v=spf1 mx ~all"], [f"v=spf1 {good} -all", f"v=spf1 {good} -all"],
             [f"v=spf1 {good} -all", "v=spf1 -ip4:192.0.2.1 a ?all"],
             [f"v=spf1 ipv4:{CLIENT} ipv6:{CLIENT_SIX} -all"], [f"v=spf1 ip4={CLIENT} ip6={CLIENT_SIX} -all"],
@@ -237,9 +291,12 @@ class Case:
             names.append(self.own)
         for name in names:
             if self.random.random() < 0.65:
-                self.maker.add(f"_dmarc.{name}", "TXT", self.policy())
+                place = f"_dmarc.{name}"
+                if self.random.random() < 0.1:
+                    place = self.alias(place)
+                self.maker.add(place, "TXT", self.policy())
                 if self.random.random() < 0.05:
-                    self.maker.add(f"_dmarc.{name}", "TXT", self.policy())
+                    self.maker.add(place, "TXT", self.policy())
         if self.random.random() < 0.5:
             self.maker.add(self.author, "A", CLIENT)
 
@@ -301,8 +358,11 @@ class Case:
             identity=pick(None, None, f"@{domain}".encode(), f"x@sub.{domain}".encode()),
             include_headers=fields, length=self.random.random() < 0.15,
         )
+        own = f"{selector}._domainkey.{domain}"
+        if self.random.random() < 0.1:
+            own = self.alias(own)
         for record in self.key_record(algorithm, public, short):
-            name = f"{selector}._domainkey.{domain}"
+            name = own
             if self.random.random() < 0.08:
                 name = pick(f"{name}.{domain}", f"{selector}.{domain}", f"{selector}._domainkey.{self.own}")
             self.maker.add(name, "TXT", record)

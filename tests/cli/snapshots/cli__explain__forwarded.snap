@@ -10,6 +10,8 @@ DMARC     fail      shop.example asks for p=reject
 
 Cause     192.0.2.99 passed the message on, and may not send for shop.example.
           An earlier step names 192.0.2.10, which may. That step is not proven.
-Fix       Sign with DKIM for shop.example: a signature survives forwarding, SPF does not.
+Fix       Only if you, or a provider you use, sent this message. If not, it is forged
+          and has to fail.
+          Sign with DKIM for shop.example: a signature survives forwarding, SPF does not.
           Do not add the forwarding server to the SPF record.
 Note      192.0.2.99 has no host name in DNS, and Gmail and others ask for one.

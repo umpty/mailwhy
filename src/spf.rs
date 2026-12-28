@@ -436,36 +436,98 @@ pub struct Cost {
     /// The terms that cost lookups, each with what it costs.
     pub terms: Vec<(String, usize)>,
     pub problem: Option<Problem>,
+    /// Hosts in the record that do not exist.
+    pub gone: Vec<String>,
 }
 
 /// Follows every `include` and `redirect` of a record and counts, as if no term matches.
 pub fn cost(domain: &str, text: &str, dns: &dyn Dns) -> Cost {
-    let mut count = Count {
-        dns,
-        lookups: 0,
-        problem: None,
-    };
+    let mut count = Count::new(dns);
     let mut terms = Vec::new();
     count.record(domain, text, &mut |term, lookups| {
         terms.push((term, lookups));
     });
-    if count.lookups > MOST_LOOKUPS && count.problem.is_none() {
-        count.problem = Some(Problem::TooManyLookups);
+    if count.lookups > MOST_LOOKUPS {
+        count.found(Problem::TooManyLookups);
+    } else {
+        for (name, kind) in std::mem::take(&mut count.hosts) {
+            if let Answer::NoData | Answer::NoName = dns.ask(&name, kind) {
+                count.gone.push(name);
+            }
+        }
+        if count.gone.len() > MOST_VOIDS {
+            count.found(Problem::TooManyVoids);
+        }
     }
     Cost {
         lookups: count.lookups,
         terms,
         problem: count.problem,
+        gone: count.gone,
     }
+}
+
+/// Whether a record lets about everybody send: by a passing `all`, by networks that together are
+/// more than any owner has, or by a condition that always holds. The records it refers to count.
+pub fn allows_everybody(domain: &str, text: &str, dns: &dyn Dns) -> bool {
+    /// A half of a /4 is more than any one organization has.
+    const MOST_FOUR: u64 = 1 << 27;
+    /// A /12 of version 6, counted in networks of 64 bits.
+    const MOST_SIX: u64 = 1 << 52;
+    let mut count = Count::new(dns);
+    count.record(domain, text, &mut |_, _| {});
+    count.everybody || covered(&mut count.four) > MOST_FOUR || covered(&mut count.six) > MOST_SIX
+}
+
+/// How much a list of ranges covers together. The end of a range is the first place after it.
+fn covered(ranges: &mut [(u64, u64)]) -> u64 {
+    ranges.sort_unstable();
+    let (mut total, mut reached) = (0, 0);
+    for &(start, end) in ranges.iter() {
+        total += end.saturating_sub(start.max(reached));
+        reached = reached.max(end);
+    }
+    total
+}
+
+/// The places from the first address of a network to the one after the last.
+fn range(start: u64, width: u32, size: u8) -> (u64, u64) {
+    let places = 1_u64
+        .checked_shl(width.saturating_sub(u32::from(size)))
+        .unwrap_or(u64::MAX);
+    let start = start - start % places;
+    (start, start.saturating_add(places))
 }
 
 struct Count<'a> {
     dns: &'a dyn Dns,
     lookups: usize,
     problem: Option<Problem>,
+    hosts: Vec<(String, Kind)>,
+    gone: Vec<String>,
+    /// A match at this place lets the client send.
+    passes: bool,
+    everybody: bool,
+    four: Vec<(u64, u64)>,
+    /// By the first 64 bits.
+    six: Vec<(u64, u64)>,
 }
 
-impl Count<'_> {
+impl<'a> Count<'a> {
+    fn new(dns: &'a dyn Dns) -> Self {
+        Self {
+            dns,
+            lookups: 0,
+            problem: None,
+            hosts: Vec::new(),
+            gone: Vec::new(),
+            passes: true,
+            everybody: false,
+            four: Vec::new(),
+            six: Vec::new(),
+        }
+    }
+
     fn record(&mut self, domain: &str, text: &str, seen: &mut dyn FnMut(String, usize)) {
         let record = match Record::parse(text) {
             Ok(record) => record,
@@ -480,15 +542,44 @@ impl Count<'_> {
         let mut ends = false;
         for directive in &record.directives {
             let before = self.lookups;
+            let outer = self.passes;
+            self.passes &= directive.qualifier == Qualifier::Pass;
             match &directive.mechanism {
+                Mechanism::Four(address, size) if self.passes => {
+                    self.four
+                        .push(range(u64::from(u32::from(*address)), 32, *size));
+                }
+                Mechanism::Six(address, size) if self.passes => {
+                    let start = u128::from(*address) >> 64;
+                    self.six
+                        .push(range(u64::try_from(start).unwrap_or(0), 64, *size));
+                }
                 Mechanism::Four(..) | Mechanism::Six(..) => {}
                 Mechanism::All => {
+                    self.everybody |= self.passes;
+                    self.passes = outer;
                     ends = true;
                     break;
                 }
                 Mechanism::Include(target) => self.follow(target, domain),
-                _ => self.lookups += 1,
+                Mechanism::Address(target, sizes) => {
+                    self.host(target.as_ref(), domain, Kind::Four, *sizes);
+                }
+                Mechanism::Exchange(target, sizes) => {
+                    self.host(target.as_ref(), domain, Kind::Exchange, *sizes);
+                }
+                Mechanism::Exists(target) => {
+                    self.lookups += 1;
+                    if let Some(name) = Self::fixed(Some(target), domain) {
+                        // The same answer for every client is no condition.
+                        self.everybody |= self.passes
+                            && matches!(self.dns.ask(&name, Kind::Four), Answer::Found(_));
+                        self.hosts.push((name, Kind::Four));
+                    }
+                }
+                Mechanism::Pointer(_) => self.lookups += 1,
             }
+            self.passes = outer;
             if self.lookups > before {
                 seen(directive.text.clone(), self.lookups - before);
             }
@@ -507,11 +598,20 @@ impl Count<'_> {
         }
     }
 
-    fn follow(&mut self, target: &Spec, domain: &str) {
+    fn host(&mut self, target: Option<&Spec>, domain: &str, kind: Kind, sizes: Sizes) {
+        /// Nobody has this many neighbours that he can vouch for.
+        const WIDEST: Sizes = Sizes { four: 5, six: 12 };
         self.lookups += 1;
-        if target.varies() || self.lookups > MOST_COUNTED {
-            return;
-        }
+        self.everybody |= self.passes && (sizes.four < WIDEST.four || sizes.six < WIDEST.six);
+        self.hosts
+            .extend(Self::fixed(target, domain).map(|name| (name, kind)));
+    }
+
+    /// The name that a term stands for, when it is the same for every message.
+    fn fixed(target: Option<&Spec>, domain: &str) -> Option<String> {
+        let Some(target) = target else {
+            return Some(domain.to_owned());
+        };
         let values = Values {
             address: IpAddr::from([0, 0, 0, 0]),
             helo: "",
@@ -519,7 +619,21 @@ impl Count<'_> {
             sender_domain: domain,
             domain,
         };
-        let Ok(target) = target.expand(&values, "") else {
+        if target.varies() {
+            return None;
+        }
+        target
+            .expand(&values, "")
+            .ok()
+            .filter(|name| name::is_name(name))
+    }
+
+    fn follow(&mut self, target: &Spec, domain: &str) {
+        self.lookups += 1;
+        if self.lookups > MOST_COUNTED {
+            return;
+        }
+        let Some(target) = Self::fixed(Some(target), domain) else {
             return;
         };
         match published(&target, self.dns) {
