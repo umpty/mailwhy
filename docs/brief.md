@@ -30,7 +30,7 @@ The first two were run in a container without a network on 2026-12-28, against a
 
 ## What makes this one worth using
 
-1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place, and it is shown only when the message passes. Of 5,000 generated messages it proposed a record for, mailauth accepted every one with that record in place.
+1. **A record that is proven.** The record on the screen was tried: the whole message is checked again with it in place, and it is shown only when the message passes. For 4,000 generated messages it proposed 1,359 records, and mailauth accepted every message with the record in place.
 2. **The cause, not the result.** An RSA signature gives back the hash that was signed. So it tells a wrong key from a changed message, and finds the lines, the subject tag or the field that were added by taking them away again.
 3. **Nothing leaves the machine** but questions to name servers, and those hold only domains.
 
@@ -60,9 +60,11 @@ One command installs and updates it, with the umpty installer or Homebrew. Nothi
 
 | Budget | Target | Measured by |
 |---|---|---|
-| Start, 99th percentile of 200 runs of `--version` | under 50 ms | `cargo bench` |
-| A message of 25 MB with `--dns`, median | under 0.5 s | `cargo bench` |
-| Memory for that message | under 150 MB | `cargo bench` |
+| Start, 99th percentile of 200 runs of `--version` | under 50 ms, 1.3 ms measured | `cargo bench` |
+| A message of 25 MB with `--dns`, median of 11 | under 0.5 s, 79 ms measured | `cargo bench` |
+| Memory for that message | under 150 MiB, 76 MiB measured | `cargo bench` |
+
+Measured on a Linux worker of GitHub on 2026-12-28. A worker does it every week.
 
 ## Entry points
 
@@ -84,6 +86,7 @@ Out of scope: a receiver that does not remove `Authentication-Results` with its 
 - **Never a stricter policy.** A DMARC record that is proposed asks for `p=none`, also when the broken one asked for more. With a policy that starts to work, mail that nobody looked at would be refused.
 - **Two SPF records are put together** only when neither refuses an address by name, and the milder of the two endings is kept.
 - **A length in a signature** (`l=`) is accepted, as the standard says, and named, because some receivers refuse it.
+- **Names of tags in a DMARC record are case sensitive**, because RFC 9989 takes them from DKIM. Some receivers read `P=` as `p=`.
 - **The exit code** is 1 only when the message is certainly not proven. A missing DMARC record is advice.
 
 ## Deviations

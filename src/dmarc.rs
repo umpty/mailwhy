@@ -46,9 +46,9 @@ impl Record {
             if index == 0 && !(starts && name.eq_ignore_ascii_case("v") && value == "DMARC1") {
                 return None;
             }
-            let name = name.to_ascii_lowercase();
-            if !tags.iter().any(|(known, _)| *known == name) {
-                tags.push((name, value.to_owned()));
+            // Names are case sensitive (RFC 6376, 3.2), so `P=` is another tag than `p=`.
+            if !tags.iter().any(|(known, _)| known == name) {
+                tags.push((name.to_owned(), value.to_owned()));
             }
         }
         Some(Self { text, tags })

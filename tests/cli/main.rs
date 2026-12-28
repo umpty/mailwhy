@@ -1,3 +1,4 @@
+mod documents;
 mod explain;
 mod hostile;
 mod live;
