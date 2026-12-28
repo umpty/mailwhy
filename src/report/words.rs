@@ -211,9 +211,21 @@ pub fn cause(report: &Report) -> Vec<String> {
         Cause::NoProof => vec![format!(
             "Nothing proves that the message comes from {from}."
         )],
-        Cause::OpenRecord => vec![format!(
-            "The SPF record lets everybody send, which proves nothing about {from}. It has to change."
-        )],
+        Cause::OpenRecord => {
+            let mistaken = report
+                .judged
+                .spf
+                .as_ref()
+                .is_ok_and(|spf| !report.judged.everybody && spf.problem.is_some());
+            let lead = if mistaken {
+                "With the mistake corrected, the SPF record lets everybody send"
+            } else {
+                "The SPF record lets everybody send"
+            };
+            vec![format!(
+                "{lead}, which proves nothing about {from}. It has to change."
+            )]
+        }
         Cause::Unknown => vec!["Not known: a check that decides could not be made.".into()],
     }
 }
@@ -494,7 +506,7 @@ pub fn note_text(note: &Note) -> String {
                 ""
             };
             let local = if *began {
-                " The message began on a machine of the receiver, or a program there handed it back. When it came in from outside before that, find the line that your own server wrote then, and give its address with --client."
+                " The message began on a machine of the receiver, or a program there handed it back. When it came in from outside before that, find the line that your own server wrote then, and give its address with --client. A user or program on that machine can have written such a line too: compare it with the log."
             } else {
                 ""
             };

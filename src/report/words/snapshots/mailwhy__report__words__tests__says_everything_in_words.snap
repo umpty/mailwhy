@@ -60,7 +60,7 @@ The message arrived 9 days ago, and DNS was asked now. It may have changed since
 The message does not show when it arrived. It was checked as if that was now.
 The DNS answers come from a file. DNS itself was not asked.
 Which server handed the message over is not certain. No field that is certain names an address.
-Which server handed the message over is not certain. No field that is certain names an address. The right address may not be in the message at all. Then it stands in the log of the mail server. The message began on a machine of the receiver, or a program there handed it back. When it came in from outside before that, find the line that your own server wrote then, and give its address with --client.
+Which server handed the message over is not certain. No field that is certain names an address. The right address may not be in the message at all. Then it stands in the log of the mail server. The message began on a machine of the receiver, or a program there handed it back. When it came in from outside before that, find the line that your own server wrote then, and give its address with --client. A user or program on that machine can have written such a line too: compare it with the log.
 Which server handed the message over is not certain. It can be 192.0.2.1, only if your receiver wrote the line with it.
 Which server handed the message over is not certain. A stranger can have written each of these: 192.0.2.1, 192.0.2.1, 192.0.2.1, 192.0.2.1 and more below. Use one only if your receiver wrote the line with it. The right address may not be in the message at all. Then it stands in the log of the mail server.
 Mail that passes can still be seen as spam, for its content or the reputation of its server.
