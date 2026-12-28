@@ -4,8 +4,6 @@
 
 Reads one received message and shows why it was not trusted, with the DNS record that fixes it.
 
-Not released yet.
-
 ## Install and update
 
 Linux and macOS:
