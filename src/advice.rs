@@ -291,16 +291,21 @@ impl Search<'_> {
     /// The SPF record of a domain that would count lets everybody send, so it is wrong whether
     /// this message passes it or not.
     fn open_record(&self) -> bool {
-        self.judged.everybody
-            && self.judged.spf.as_ref().is_ok_and(|spf| {
-                matches!(
-                    spf.outcome,
-                    spf::Outcome::Pass
-                        | spf::Outcome::Fail
-                        | spf::Outcome::SoftFail
-                        | spf::Outcome::Neutral
-                ) && would_count(self.author, By::Spf, &spf.domain, self.dns)
-            })
+        let Ok(spf) = &self.judged.spf else {
+            return false;
+        };
+        let opens = match spf.outcome {
+            spf::Outcome::Pass
+            | spf::Outcome::Fail
+            | spf::Outcome::SoftFail
+            | spf::Outcome::Neutral => self.judged.everybody,
+            spf::Outcome::PermError => spf.record.as_deref().is_some_and(|record| {
+                self.judged.everybody
+                    || sender_record::opens_when_repaired(&spf.domain, record, self.dns)
+            }),
+            _ => false,
+        };
+        opens && would_count(self.author, By::Spf, &spf.domain, self.dns)
     }
 
     fn missing_policy(&self) -> Option<Fix> {

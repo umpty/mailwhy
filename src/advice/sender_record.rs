@@ -282,6 +282,12 @@ fn damaged(domain: &str, dns: &dyn Dns) -> Option<Vec<String>> {
     (!meant.is_empty()).then(|| meant.iter().filter_map(|text| repaired(text)).collect())
 }
 
+/// Whether the record, with its mistakes corrected, lets everybody send. Whoever corrects only
+/// the mistake opens the domain.
+pub(super) fn opens_when_repaired(domain: &str, record: &str, dns: &dyn Dns) -> bool {
+    repaired(record).is_some_and(|text| spf::allows_everybody(domain, &text, dns))
+}
+
 /// Corrects the mistakes that people make most. The result can be read, or there is none.
 fn repaired(record: &str) -> Option<String> {
     let plain = without_marks(record);

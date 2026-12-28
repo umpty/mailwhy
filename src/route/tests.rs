@@ -381,7 +381,7 @@ Received: from mail.shop.example (mail.shop.example [192.0.2.10]) by lists.list.
         ),
         (
             "yahoo",
-            "Received: from 10.197.33.12 by atlas.mail.yahoo.example with HTTPS; Mon, 01 Dec 2025 10:00:06 +0000
+            "Received: from 10.197.33.12 by atlas.mail.yahoo.com with HTTPS; Mon, 01 Dec 2025 10:00:06 +0000
 Received: from 192.0.2.10 (EHLO mail.shop.example) by 10.197.33.12 with SMTPs (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256); Mon, 01 Dec 2025 10:00:05 +0000".into(),
             Some(REAL),
         ),
@@ -492,6 +492,7 @@ fn a_message_that_began_here_has_no_client_whatever_stands_below() {
         let head = forged_below(top, "mx.receiver.example");
         let route = route(&head);
         assert_eq!(route.border.client, None, "{name}");
+        assert_eq!(route.border.began, !name.starts_with("exim"), "{name}");
         assert!(
             route
                 .border
@@ -518,4 +519,24 @@ fn a_forged_line_below_an_inner_step_of_microsoft_is_not_believed() {
         "DB1PEPF0003.mail.protection.outlook.com",
     );
     assert_eq!(client(&same_name).as_deref(), Some(REAL));
+}
+
+/// The first word after `from` is what the client called itself. Only Yahoo hands a message on
+/// between its own machines by number.
+#[test]
+fn a_number_as_a_name_is_believed_only_at_yahoo() {
+    for top in [
+        "Received: from 10.0.0.5 by mx.receiver.example with ESMTP id 1; Mon, 1 Dec 2025 10:00:06 +0000",
+        "Received: from 203.0.113.66 by mx.receiver.example with ESMTP id 1; Mon, 1 Dec 2025 10:00:06 +0000",
+    ] {
+        let by = top
+            .split("from ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap();
+        let head = format!(
+            "{top}\nReceived-SPF: pass client-ip={REAL}\nReceived: from mail.shop.example (mail.shop.example [{REAL}]) by {by} with ESMTP id 2; Mon, 1 Dec 2025 10:00:05 +0000"
+        );
+        assert_eq!(client(&head), None, "{top}");
+    }
 }

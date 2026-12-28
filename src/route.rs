@@ -43,6 +43,8 @@ pub struct Border {
     pub candidates: Vec<IpAddr>,
     /// The line that decides shows no public address, so the right one may not be in the message.
     pub unseen: bool,
+    /// The message began at the line that decides: a local user or program wrote it there.
+    pub began: bool,
 }
 
 pub struct Route {
@@ -67,6 +69,7 @@ pub fn find(message: &Message, given: &Given) -> Route {
         .map(|(index, field)| (index, Hop::parse(&field.text())))
         .collect();
     let walked = first_from_outside(message, &hops);
+    let began = walked.began;
     let first = walked.at.map(|at| (at, walked.certain));
     let given_at = given
         .client
@@ -92,6 +95,7 @@ pub fn find(message: &Message, given: &Given) -> Route {
         found
     };
     let mut border = Border {
+        began: began && given.client.is_none(),
         client: known.and_then(|hop| hop.address),
         host: known.and_then(|hop| hop.host.clone()),
         helo: known.and_then(|hop| hop.helo.clone()),
@@ -144,6 +148,8 @@ struct Walked {
     certain: bool,
     /// The addresses below can be offered, each with its condition.
     offer: bool,
+    /// The line says that the message began there.
+    began: bool,
 }
 
 impl Walked {
@@ -151,6 +157,7 @@ impl Walked {
         at: None,
         certain: false,
         offer: false,
+        began: false,
     };
 
     fn unsure(at: usize) -> Self {
@@ -158,6 +165,7 @@ impl Walked {
             at: Some(at),
             certain: false,
             offer: true,
+            began: false,
         }
     }
 
@@ -166,6 +174,7 @@ impl Walked {
             at: Some(at),
             certain: false,
             offer: false,
+            began: true,
         }
     }
 }
@@ -216,6 +225,7 @@ fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Walked {
             at: Some(at),
             certain,
             offer: true,
+            began: false,
         };
     }
     Walked::NOTHING
@@ -226,9 +236,14 @@ fn same_server(hop: &Hop, next: &Hop) -> bool {
 }
 
 /// Yahoo hands a message between its own machines by their numbers: the second step is `by` the
-/// number that the first one came `from`.
+/// number that the first one came `from`. A client can call itself by a number too, so this holds
+/// only for the servers of Yahoo.
 fn is_inside_yahoo(hop: &Hop, next: Option<&Hop>) -> bool {
     hop.address.is_none()
+        && hop
+            .by
+            .as_deref()
+            .is_some_and(|by| same_receiver(by, "yahoo.com"))
         && hop
             .from_address
             .is_some_and(|from| next.is_some_and(|next| next.by_address == Some(from)))

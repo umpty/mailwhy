@@ -138,7 +138,17 @@ fn a_record_that_lets_everybody_send_is_never_proposed() {
             shown.text
         );
         assert_eq!(shown.code, Some(1), "{records:?}");
-        assert_condition(&shown, records[0]);
+        if shown.json["cause"] == "open-record" {
+            assert!(
+                shown
+                    .text
+                    .contains("Cause     The SPF record lets everybody send"),
+                "{}",
+                shown.text
+            );
+        } else {
+            assert_condition(&shown, records[0]);
+        }
     }
 }
 
@@ -588,9 +598,9 @@ fn a_repair_names_the_refusal_that_it_overrules() {
         shown.text
     );
     assert!(
-        shown
-            .text
-            .contains("It overrules -ip4:203.0.113.66, which refuses this server now."),
+        shown.text.contains(
+            "You refuse this server now with -ip4:203.0.113.66. If that is right, change nothing."
+        ),
         "{}",
         shown.text
     );
@@ -601,5 +611,46 @@ fn a_repair_names_the_refusal_that_it_overrules() {
         Value::Null,
         "{}",
         plain.text
+    );
+}
+
+/// A mistake in a record that also lets everybody send: the open record is said in the same answer.
+#[test]
+fn a_mistake_in_an_open_record_is_called_open() {
+    for record in [
+        "v=spf1 ipv4:192.0.2.10 +all",
+        "v=spf1 ip4: 192.0.2.10 all",
+        "v=spf1 include:gone.example +all",
+    ] {
+        let shown = show(&evil("").record(SPF, &[record]));
+        assert_eq!(
+            shown.json["cause"], "open-record",
+            "{record}: {}",
+            shown.text
+        );
+        assert_eq!(shown.json["fix"], Value::Null, "{record}: {}", shown.text);
+        assert_eq!(shown.code, Some(1), "{record}");
+    }
+    let plain = show(&evil("").record(SPF, &["v=spf1 ipv4:192.0.2.10 -all"]));
+    assert_ne!(plain.json["cause"], "open-record", "{}", plain.text);
+}
+
+/// A message that began on the machine of the receiver names no address, and says where to look.
+#[test]
+fn a_message_that_began_there_says_where_to_look() {
+    let case = stranger("(qmail 4 invoked by uid 89)", OWN);
+    let shown = show(&case);
+    assert_eq!(shown.code, Some(3), "{}", shown.text);
+    assert!(
+        shown.text.contains(
+            "find the line that your own server wrote then, and give its address with --client"
+        ),
+        "{}",
+        shown.text
+    );
+    assert!(
+        !shown.text.contains("It can be 192.0.2.10"),
+        "{}",
+        shown.text
     );
 }

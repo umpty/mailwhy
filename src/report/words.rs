@@ -474,7 +474,7 @@ pub fn note_text(note: &Note) -> String {
         Note::NoArrival => {
             "The message does not show when it arrived. It was checked as if that was now.".into()
         }
-        Note::UncertainClient(candidates, unseen) => {
+        Note::UncertainClient(candidates, unseen, began) => {
             let which = match candidates.as_slice() {
                 [] => "No field that is certain names an address.".to_owned(),
                 [one] => format!("It can be {one}, only if your receiver wrote the line with it."),
@@ -493,7 +493,12 @@ pub fn note_text(note: &Note) -> String {
             } else {
                 ""
             };
-            format!("Which server handed the message over is not certain. {which}{log}")
+            let local = if *began {
+                " The message began on a machine of the receiver, or a program there handed it back. When it came in from outside before that, find the line that your own server wrote then, and give its address with --client."
+            } else {
+                ""
+            };
+            format!("Which server handed the message over is not certain. {which}{log}{local}")
         }
         Note::Recorded => "The DNS answers come from a file. DNS itself was not asked.".into(),
         Note::NotTheWholeStory => {
