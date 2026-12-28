@@ -41,6 +41,7 @@ the record names more than 2 hosts that do not exist
 b.example has more than 10 mail servers
 the record refers to b.example, which has no SPF record
 the record asks for the address before the @. Allow that with --reveal-sender
+the record asks what the client called itself, which the message does not show. Give --helo
 the name server failed (ServFail)
 
 problems of another record
@@ -51,6 +52,7 @@ the record names more than 2 hosts that do not exist
 b.example has more than 10 mail servers
 the record of c.example refers to b.example, which has no SPF record
 the record of c.example asks for the address before the @. Allow that with --reveal-sender
+the record of c.example asks what the client called itself, which the message does not show. Give --helo
 c.example: the name server failed (ServFail)
 
 notes
@@ -78,7 +80,7 @@ The DMARC record of a.example has no policy (p=) that can be used.
 missing
 it is not certain which server handed the message over. Give --client
 the message has no Return-Path. Give --sender
-the envelope sender is empty, and the client gave no name. Give --helo
+the envelope sender is empty, and the name that the client gave is not known. Give --helo
 
 seals
 the seals do not form a chain

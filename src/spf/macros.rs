@@ -24,16 +24,22 @@ pub struct Spec(Vec<Piece>);
 /// What a macro is filled in with.
 pub struct Values<'a> {
     pub address: IpAddr,
-    pub helo: &'a str,
+    /// What the client called itself, when that is known.
+    pub helo: Option<&'a str>,
     /// The part of the sender before the `@`, when it may be shown to a name server.
     pub local: Option<&'a str>,
     pub sender_domain: &'a str,
     pub domain: &'a str,
 }
 
-/// The name cannot be made without showing the part of the address before the `@`.
+/// Why the name cannot be made.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Private;
+pub enum Gap {
+    /// It would show the part of the address before the `@`.
+    Private,
+    /// It is not known what the client called itself.
+    Helo,
+}
 
 impl Spec {
     /// Any text with macros, as in a modifier that is not known.
@@ -100,7 +106,7 @@ impl Spec {
     }
 
     /// Fills in the macros. `validated` is the name of the address that `%{p}` stands for.
-    pub fn expand(&self, values: &Values<'_>, validated: &str) -> Result<String, Private> {
+    pub fn expand(&self, values: &Values<'_>, validated: &str) -> Result<String, Gap> {
         let mut name = String::new();
         for piece in &self.0 {
             match piece {
@@ -114,16 +120,20 @@ impl Spec {
                 } => {
                     let value = match letter {
                         b's' => {
-                            format!("{}@{}", values.local.ok_or(Private)?, values.sender_domain)
+                            format!(
+                                "{}@{}",
+                                values.local.ok_or(Gap::Private)?,
+                                values.sender_domain
+                            )
                         }
-                        b'l' => values.local.ok_or(Private)?.to_owned(),
+                        b'l' => values.local.ok_or(Gap::Private)?.to_owned(),
                         b'o' => values.sender_domain.to_owned(),
                         b'd' => values.domain.to_owned(),
                         b'i' => dotted(values.address),
                         b'p' => validated.to_owned(),
                         b'v' if values.address.is_ipv4() => "in-addr".to_owned(),
                         b'v' => "ip6".to_owned(),
-                        _ => values.helo.to_owned(),
+                        _ => values.helo.ok_or(Gap::Helo)?.to_owned(),
                     };
                     let value = transform(&value, *keep, *turned, delimiters);
                     name.push_str(&if *escaped { escape(&value) } else { value });
@@ -227,7 +237,7 @@ mod tests {
     fn expand(text: &str, address: &str) -> String {
         let values = Values {
             address: address.parse().unwrap(),
-            helo: "mx.example.org",
+            helo: Some("mx.example.org"),
             local: Some("strong-bad"),
             sender_domain: "email.example.com",
             domain: "email.example.com",
@@ -282,14 +292,19 @@ mod tests {
     fn keeps_the_address_private() {
         let values = Values {
             address: "192.0.2.3".parse().unwrap(),
-            helo: "",
+            helo: None,
             local: None,
             sender_domain: "a.example",
             domain: "a.example",
         };
         for text in ["%{l}.a.example", "%{s}"] {
-            assert_eq!(Spec::any(text).unwrap().expand(&values, ""), Err(Private));
+            assert_eq!(
+                Spec::any(text).unwrap().expand(&values, ""),
+                Err(Gap::Private)
+            );
         }
+        let named = Spec::any("%{h}.a.example").unwrap();
+        assert_eq!(named.expand(&values, ""), Err(Gap::Helo));
         assert!(Spec::any("%{o}").unwrap().expand(&values, "").is_ok());
     }
 

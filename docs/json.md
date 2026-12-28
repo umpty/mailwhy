@@ -9,7 +9,7 @@
 | `result` | `pass`: the domain in From is proven. `fail`: it is not. `unknown`: a check that decides could not be made |
 | `from` | The domain in From. `null` when there is not exactly one |
 | `envelope` | The domain of the envelope sender. Empty for `<>` |
-| `client` | Who handed the message over: `address`, `host` (the name that the receiver found), `helo` (the name it gave itself), `according_to` (the server that is believed), `given` (by `--client`), `arrived` (RFC 3339), `reverse`, and `candidates`: addresses that can be the client when it is not certain, of which anybody can have written all but the first |
+| `client` | Who handed the message over: `address`, `host` (the name that the receiver found), `helo` (the name it gave itself, `null` when the message does not show it for certain), `according_to` (the server that is believed), `given` (by `--client`), `arrived` (RFC 3339), `reverse`, and `candidates`: addresses that can be the client when it is not certain, of which anybody can have written all but the first |
 | `client.reverse` | `pass`: the address has a host name that leads back to it. `fail`: the name does not. `none`: it has none. `unknown` |
 | `spf` | `result` (`pass`, `fail`, `softfail`, `neutral`, `none`, `permerror` or `unknown`), `domain`, `counts`, `record`, `term` (what decided), `lookups`, `everybody` (it passes, and the record lets everybody send) and `reason` |
 | `dkim` | One entry for each signature: `result` (`pass`, `fail` or `unknown`), `domain`, `selector`, `counts`, `bits` (of an RSA key), `record` and `reason` |

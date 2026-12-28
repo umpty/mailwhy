@@ -65,6 +65,7 @@ fn problems(domain: &str) -> Vec<Problem> {
             target: name(),
         },
         Problem::Private { domain: domain() },
+        Problem::Nameless { domain: domain() },
         Problem::Dns {
             name: domain(),
             failure: Failure::Refused("ServFail".into()),

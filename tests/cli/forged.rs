@@ -480,3 +480,35 @@ fn many_lengths_do_not_take_long() {
     assert_eq!(case.report().judged.dkim.len(), 20);
     assert!(started.elapsed().as_secs() < 100, "{:?}", started.elapsed());
 }
+
+/// What the client called itself decides here, and not every line shows that for certain.
+#[test]
+fn a_name_that_is_not_known_decides_nothing() {
+    let record = "v=spf1 exists:%{h}.list.shop.example -all";
+    let make = |from: &str| {
+        let line = format!("from {from} by mx.receiver.example (Postfix)");
+        let mut case = stranger(&line, "").record(SPF, &[record]);
+        _ = writeln!(case.dns, "mail.shop.example.list.shop.example A 127.0.0.2");
+        case
+    };
+    for from in [
+        "x([203.0.113.66]) (unknown [203.0.113.66])",
+        "mail.shop.example([203.0.113.66]) (unknown [203.0.113.66])",
+        "mail.shop.example y (unknown [203.0.113.66])",
+        "[203.0.113.66] (unknown [203.0.113.66])",
+        "unknown (HELO ) (203.0.113.66)",
+    ] {
+        let case = make(from);
+        let shown = show(&case);
+        assert_eq!(shown.json["client"]["address"], STRANGER, "{from}");
+        assert_eq!(shown.json["spf"]["result"], "unknown", "{from}");
+        assert_eq!(shown.code, Some(3), "{from}: {}", shown.text);
+        assert!(shown.text.contains("--helo"), "{from}: {}", shown.text);
+        let given = case.run(&["--helo", "mail.shop.example"]);
+        assert_eq!(given.status.code(), Some(0), "{from}: {}", out(&given));
+        let given = case.run(&["--helo", "other.example"]);
+        assert_eq!(given.status.code(), Some(1), "{from}: {}", out(&given));
+    }
+    let shown = show(&make("evil.example (unknown [203.0.113.66])"));
+    assert_eq!(shown.code, Some(1), "{}", shown.text);
+}

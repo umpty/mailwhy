@@ -130,7 +130,7 @@ fn does_not_pass_the_limit_of_lookups() {
         let client = "192.0.2.1".parse().unwrap();
         let sender = spf::Sender {
             address: client,
-            helo: "x",
+            helo: Some("x"),
             local: None,
             domain: "a.example",
         };
@@ -169,7 +169,7 @@ fn no_draft_lets_everybody_send() {
         let client = "192.0.2.1".parse().unwrap();
         let sender = spf::Sender {
             address: client,
-            helo: "x",
+            helo: Some("x"),
             local: None,
             domain: "a.example",
         };

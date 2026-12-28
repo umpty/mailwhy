@@ -31,7 +31,9 @@ pub fn missing_text(missing: Missing) -> &'static str {
     match missing {
         Missing::Client => "it is not certain which server handed the message over. Give --client",
         Missing::Envelope => "the message has no Return-Path. Give --sender",
-        Missing::Helo => "the envelope sender is empty, and the client gave no name. Give --helo",
+        Missing::Helo => {
+            "the envelope sender is empty, and the name that the client gave is not known. Give --helo"
+        }
     }
 }
 
@@ -76,6 +78,10 @@ pub fn problem_text(problem: &Problem, own: &str) -> String {
         }
         Problem::Private { domain } => format!(
             "{} asks for the address before the @. Allow that with --reveal-sender",
+            record(domain)
+        ),
+        Problem::Nameless { domain } => format!(
+            "{} asks what the client called itself, which the message does not show. Give --helo",
             record(domain)
         ),
         Problem::Dns { name, failure } if name == own => failure.to_string(),
