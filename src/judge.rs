@@ -169,13 +169,14 @@ fn check_spf(case: &Case<'_>, dns: &dyn Dns) -> Result<spf::Checked, Missing> {
 /// SPF as it would have been for another client.
 pub fn spf_from(case: &Case<'_>, address: IpAddr, dns: &dyn Dns) -> Result<spf::Checked, Missing> {
     let helo = case.route.border.helo.as_deref();
+    let helo = helo.filter(|helo| !helo.is_empty());
     let (local, domain) = match case.route.envelope.as_ref().ok_or(Missing::Envelope)? {
         Envelope::Address(sender) => (sender.local.as_str(), sender.domain.as_str()),
         Envelope::Empty => ("postmaster", helo.ok_or(Missing::Helo)?),
     };
     let sender = spf::Sender {
         address,
-        helo: helo.unwrap_or("unknown"),
+        helo,
         local: case.reveal.then_some(local),
         domain,
     };

@@ -5,7 +5,7 @@ fn run(zone: &str, address: &str) -> Checked {
     let dns = Recorded::parse(format!("* !nxdomain\n{zone}").as_bytes()).unwrap();
     let sender = Sender {
         address: address.parse().unwrap(),
-        helo: "helo.example",
+        helo: Some("helo.example"),
         local: None,
         domain: "a.example",
     };

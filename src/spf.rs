@@ -6,7 +6,7 @@ use crate::name;
 pub mod macros;
 pub mod record;
 
-use macros::{Spec, Values};
+use macros::{Gap, Spec, Values};
 use record::{Directive, Mechanism, Qualifier, Record, Sizes, is_spf};
 
 pub const MOST_LOOKUPS: usize = 10;
@@ -65,6 +65,10 @@ pub enum Problem {
     Private {
         domain: String,
     },
+    /// The record asks what the client called itself, and the message does not show that.
+    Nameless {
+        domain: String,
+    },
     Dns {
         name: String,
         failure: Failure,
@@ -74,7 +78,8 @@ pub enum Problem {
 /// Who handed the message over, and in whose name.
 pub struct Sender<'a> {
     pub address: IpAddr,
-    pub helo: &'a str,
+    /// What the client called itself, when that is known.
+    pub helo: Option<&'a str>,
     pub local: Option<&'a str>,
     pub domain: &'a str,
 }
@@ -145,7 +150,9 @@ struct Stop(Outcome, Problem);
 impl From<Problem> for Stop {
     fn from(problem: Problem) -> Self {
         let outcome = match problem {
-            Problem::Dns { .. } | Problem::Private { .. } => Outcome::Unknown,
+            Problem::Dns { .. } | Problem::Private { .. } | Problem::Nameless { .. } => {
+                Outcome::Unknown
+            }
             _ => Outcome::PermError,
         };
         Self(outcome, problem)
@@ -340,11 +347,12 @@ impl Run<'_> {
             sender_domain: self.sender.domain,
             domain,
         };
-        spec.expand(&values, &validated).map_err(|_| {
-            Problem::Private {
-                domain: domain.to_owned(),
-            }
-            .into()
+        spec.expand(&values, &validated).map_err(|gap| {
+            let domain = domain.to_owned();
+            wrong(match gap {
+                Gap::Private => Problem::Private { domain },
+                Gap::Helo => Problem::Nameless { domain },
+            })
         })
     }
 
@@ -614,7 +622,7 @@ impl<'a> Count<'a> {
         };
         let values = Values {
             address: IpAddr::from([0, 0, 0, 0]),
-            helo: "",
+            helo: None,
             local: None,
             sender_domain: domain,
             domain,

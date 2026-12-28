@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "23 4 * * 2"
   workflow_dispatch:
+    inputs:
+      seed:
+        description: The seed of an earlier run, to repeat its messages
+        type: number
 
 permissions:
   contents: read
@@ -24,7 +28,7 @@ jobs:
       - run: docker run --rm --network none --entrypoint /tools/bin/python mailwhy-compare suite.py /suite/test/rfc7208-tests.yml
       - run: docker run --rm --network none mailwhy-compare --cases 5000 --seed "$SEED"
         env:
-          SEED: ${{ github.run_number }}
+          SEED: ${{ inputs.seed || github.run_number }}
   budgets:
     runs-on: ubuntu-latest
     timeout-minutes: 30

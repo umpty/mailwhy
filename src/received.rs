@@ -10,7 +10,8 @@ const LONGEST: usize = 16 << 10;
 /// One `Received` field: a server writes down who handed it the message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hop {
-    /// The name the other side gave itself. It can say anything.
+    /// The name the other side gave itself. It can say anything, and is left out when the line does
+    /// not show for certain where it ends.
     pub helo: Option<String>,
     /// The name that the server found for the address of the other side.
     pub host: Option<String>,
@@ -47,7 +48,8 @@ impl Hop {
         let mut from = Vec::new();
         let mut comments = Vec::new();
         let mut doubled = false;
-        for token in tokens {
+        let mut whole = true;
+        for (token, glued) in tokens {
             match token {
                 // The word after a clause is its value, whatever it is: a client can call itself
                 // `by` or `with`.
@@ -61,6 +63,8 @@ impl Hop {
                 }
                 Token::Word(word) => {
                     if clause.eq_ignore_ascii_case("from") {
+                        // `x([192.0.2.1])` can be all of one name, and so can two words.
+                        whole &= !glued && from.is_empty();
                         from.push(word);
                     } else if clause.eq_ignore_ascii_case("by") && value_follows {
                         hop.by = name::domain(word);
@@ -84,11 +88,11 @@ impl Hop {
                 ..Self::default()
             };
         }
-        hop.other_side(&from, &comments);
+        hop.other_side(&from, &comments, whole);
         hop
     }
 
-    fn other_side(&mut self, from: &[&str], comments: &[&str]) {
+    fn other_side(&mut self, from: &[&str], comments: &[&str], whole: bool) {
         let first = from.first().copied().unwrap_or_default();
         let given = comments.iter().find_map(|comment| helo_in(comment));
         let mut found: Vec<(Option<String>, IpAddr)> = comments
@@ -114,7 +118,7 @@ impl Hop {
                 .or_else(|| bracketed(first))
                 .or_else(|| number(first));
             self.helo = given;
-        } else if !first.is_empty() {
+        } else if whole {
             self.helo = name::domain(first);
         }
     }
@@ -130,8 +134,9 @@ fn is_clause(word: &str) -> bool {
         .any(|clause| word.eq_ignore_ascii_case(clause))
 }
 
-/// Splits into words and comments, and finds the date after the last `;`.
-fn tokens(value: &str) -> (Vec<Token<'_>>, Option<&str>) {
+/// Splits into words, each with whether a comment follows without a space, and comments. Finds the
+/// date after the last `;`.
+fn tokens(value: &str) -> (Vec<(Token<'_>, bool)>, Option<&str>) {
     let mut found = Vec::new();
     let mut date = None;
     let mut word = None;
@@ -149,7 +154,7 @@ fn tokens(value: &str) -> (Vec<Token<'_>>, Option<&str>) {
                 '(' => depth += 1,
                 ')' if depth > 0 => depth -= 1,
                 ')' => {
-                    found.push(Token::Comment(&value[start..at]));
+                    found.push((Token::Comment(&value[start..at]), false));
                     comment = None;
                 }
                 _ => {}
@@ -158,7 +163,7 @@ fn tokens(value: &str) -> (Vec<Token<'_>>, Option<&str>) {
         }
         let separates = character.is_whitespace() || matches!(character, '(' | ';');
         if separates && let Some(start) = word.take() {
-            found.push(Token::Word(&value[start..at]));
+            found.push((Token::Word(&value[start..at]), character == '('));
         }
         match character {
             '(' => comment = Some(at + 1),
@@ -170,7 +175,7 @@ fn tokens(value: &str) -> (Vec<Token<'_>>, Option<&str>) {
         }
     }
     if let Some(start) = word {
-        found.push(Token::Word(&value[start..]));
+        found.push((Token::Word(&value[start..]), false));
     }
     (found, date.map(|start| &value[start..]))
 }

@@ -123,7 +123,7 @@ fn terms(client: IpAddr, border: &Border, dns: &dyn Dns) -> Vec<String> {
         .filter(|list| {
             let sender = spf::Sender {
                 address: client,
-                helo: "unknown",
+                helo: None,
                 local: None,
                 domain: list,
             };
