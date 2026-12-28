@@ -123,7 +123,7 @@ class Case:
                 f"Received: from {helo} ({client}) by DB1PEPF01.mail.protection.outlook.com (10.1.2.3)\r\n"
                 f" with Microsoft SMTP Server id 15.20; {DATE}\r\n", True,
             ),
-            (f"Received: from 10.197.33.12 by atlas.receiver.test with HTTPS; {DATE}\r\n"
+            (f"Received: from 10.197.33.12 by atlas.mail.yahoo.com with HTTPS; {DATE}\r\n"
              f"Received: from {client} (EHLO {helo}) by 10.197.33.12 with SMTPs; {DATE}\r\n", True),
             (f"Received: from pop.receiver.test (pop.receiver.test [203.0.113.50]) by localhost with POP3 (getmail 6.18); {DATE}\r\n{outside}", True),
             # Not certain: a stranger can be the client in each of these.

@@ -169,12 +169,13 @@ impl Walked {
         }
     }
 
-    fn began(at: usize) -> Self {
+    /// `marked`: the line says itself that the message began there.
+    fn began(at: usize, marked: bool) -> Self {
         Self {
             at: Some(at),
             certain: false,
             offer: false,
-            began: true,
+            began: marked,
         }
     }
 }
@@ -189,7 +190,7 @@ fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Walked {
     let mut inside_microsoft = false;
     for (at, (index, hop)) in hops.iter().enumerate() {
         if hop.began {
-            return Walked::began(at);
+            return Walked::began(at, true);
         }
         let next = hops.get(at + 1).map(|(_, hop)| hop);
         if hop.delivered {
@@ -199,7 +200,7 @@ fn first_from_outside(message: &Message, hops: &[(usize, Hop)]) -> Walked {
             if hop.by_address.is_some() || next.is_some_and(|next| same_server(hop, next)) {
                 continue;
             }
-            return Walked::began(at);
+            return Walked::began(at, false);
         }
         let inner = is_inside_microsoft(hop) || is_inside_yahoo(hop, next);
         if inner {

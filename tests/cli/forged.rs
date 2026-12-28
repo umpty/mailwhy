@@ -142,7 +142,7 @@ fn a_record_that_lets_everybody_send_is_never_proposed() {
             assert!(
                 shown
                     .text
-                    .contains("Cause     The SPF record lets everybody send"),
+                    .contains("lets everybody send, which proves nothing"),
                 "{}",
                 shown.text
             );
@@ -630,6 +630,13 @@ fn a_mistake_in_an_open_record_is_called_open() {
         );
         assert_eq!(shown.json["fix"], Value::Null, "{record}: {}", shown.text);
         assert_eq!(shown.code, Some(1), "{record}");
+        let corrected = "With the mistake corrected, the SPF record lets everybody send";
+        assert_eq!(
+            shown.text.contains(corrected),
+            !record.contains("gone.example"),
+            "{record}: {}",
+            shown.text
+        );
     }
     let plain = show(&evil("").record(SPF, &["v=spf1 ipv4:192.0.2.10 -all"]));
     assert_ne!(plain.json["cause"], "open-record", "{}", plain.text);
@@ -653,4 +660,52 @@ fn a_message_that_began_there_says_where_to_look() {
         "{}",
         shown.text
     );
+}
+
+/// A user or program on the machine can have written the line that the text points to.
+#[test]
+fn the_text_about_a_local_start_warns_about_the_line_below() {
+    let shown = show(&stranger(
+        "by mx.receiver.example (Postfix, from userid 33) id 1",
+        OWN,
+    ));
+    assert_eq!(shown.code, Some(3), "{}", shown.text);
+    assert!(
+        shown
+            .text
+            .contains("can have written such a line too: compare it with the log"),
+        "{}",
+        shown.text
+    );
+}
+
+/// A line without `from` that says nothing about a local start does not get the text about one.
+#[test]
+fn a_line_without_a_sender_does_not_say_that_the_message_began_there() {
+    let shown = show(&stranger("by mx.other.example with SMTP id 5", OWN));
+    assert_eq!(shown.code, Some(3), "{}", shown.text);
+    assert!(!shown.text.contains("began on a machine"), "{}", shown.text);
+}
+
+/// Too many lookups, and open: the record is called open all the same.
+#[test]
+fn a_record_with_too_many_lookups_that_is_open_is_called_open() {
+    let mut terms = String::new();
+    for number in 1..=12 {
+        write!(terms, " a:h{number}.shop.example").unwrap();
+    }
+    let shown = show(&evil("").record(SPF, &[&format!("v=spf1{terms} +all")]));
+    assert_eq!(shown.json["cause"], "open-record", "{}", shown.text);
+    assert_eq!(shown.code, Some(1));
+}
+
+/// An open record of a domain that does not count for From says nothing about From.
+#[test]
+fn an_open_record_of_another_domain_is_not_the_cause() {
+    let mut case = evil("").record("other.example", &["v=spf1 +all"]);
+    case.message = case
+        .message
+        .replace("<bounce@shop.example>", "<bounce@other.example>");
+    let shown = show(&case);
+    assert_ne!(shown.json["cause"], "open-record", "{}", shown.text);
 }

@@ -492,7 +492,8 @@ fn a_message_that_began_here_has_no_client_whatever_stands_below() {
         let head = forged_below(top, "mx.receiver.example");
         let route = route(&head);
         assert_eq!(route.border.client, None, "{name}");
-        assert_eq!(route.border.began, !name.starts_with("exim"), "{name}");
+        let says_so = !name.starts_with("exim") && name != "no from at all";
+        assert_eq!(route.border.began, says_so, "{name}");
         assert!(
             route
                 .border
