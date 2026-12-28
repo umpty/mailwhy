@@ -181,11 +181,12 @@ pub fn cause(report: &Report) -> Vec<String> {
         }
         Cause::Sender => vec![sender_cause(report)],
         Cause::Forwarded(address) => vec![
+            sender_cause(report),
             format!(
-                "{} passed the message on, and may not send for {from}.",
+                "An earlier step names {address}, which it allows. If that step is true, {} passed",
                 client(report)
             ),
-            format!("An earlier step names {address}, which may. That step is not proven."),
+            "the message on.".into(),
         ],
         Cause::Exact(others) => {
             vec![format!(

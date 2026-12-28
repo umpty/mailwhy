@@ -47,9 +47,13 @@ struct Body {
     form: Form,
     waiting: usize,
     length: u64,
+    /// What is not in the hashes yet. Many short lines go in together.
+    held: Vec<u8>,
 }
 
 impl Body {
+    const HELD: usize = 64 << 10;
+
     fn new(form: Form, limits: &[Option<u64>]) -> Self {
         let hash = |limit: &Option<u64>| (Context::new(&SHA256), limit.unwrap_or(u64::MAX));
         Self {
@@ -57,17 +61,26 @@ impl Body {
             form,
             waiting: 0,
             length: 0,
+            held: Vec::with_capacity(2 * Self::HELD),
         }
     }
 
     fn add(&mut self, bytes: &[u8]) {
-        let length = bytes.len() as u64;
-        self.length += length;
+        self.length += bytes.len() as u64;
+        self.held.extend_from_slice(bytes);
+        if self.held.len() >= Self::HELD {
+            self.pass_on();
+        }
+    }
+
+    fn pass_on(&mut self) {
+        let length = self.held.len();
         for (hash, left) in self.hashes.iter_mut().filter(|(_, left)| *left > 0) {
-            let taken = usize::try_from(length.min(*left)).unwrap_or(bytes.len());
-            hash.update(&bytes[..taken]);
+            let taken = usize::try_from(*left).unwrap_or(length).min(length);
+            hash.update(&self.held[..taken]);
             *left -= taken as u64;
         }
+        self.held.clear();
     }
 
     /// Adds one line with its line end, and returns whether it was more than an empty line.
@@ -97,11 +110,13 @@ impl Body {
         if self.length == 0 && self.form == Form::Simple {
             self.add(b"\r\n");
         }
+        self.pass_on();
         let hashes = self.hashes.into_iter().map(|(hash, _)| hash.finish());
         (hashes.collect(), self.length)
     }
 
-    fn is_so_far(&self, wanted: &[u8]) -> bool {
+    fn is_so_far(&mut self, wanted: &[u8]) -> bool {
+        self.pass_on();
         let (hash, _) = &self.hashes[0];
         hash.clone().finish().as_ref() == wanted
     }
