@@ -1,3 +1,4 @@
+use mailwhy::dmarc::By;
 use mailwhy::report::{json, text};
 use proptest::prelude::*;
 
@@ -99,7 +100,10 @@ proptest! {
         for shown in [text::render(&report), json::render(&report)] {
             prop_assert!(shown.chars().all(|one| matches!(one, ' '..='~' | '\n')), "{shown}");
         }
-        let proven = report.judged.dmarc.as_ref().is_some_and(|dmarc| !dmarc.aligned.is_empty());
+        let proven = report.judged.dmarc.as_ref().is_some_and(|dmarc| {
+            let counts = |by| dmarc.aligned.iter().any(|one| one.by == by);
+            counts(By::Dkim) || (counts(By::Spf) && !report.judged.everybody)
+        });
         prop_assert_eq!(report.verdict == mailwhy::judge::Verdict::Pass, proven);
     }
 }

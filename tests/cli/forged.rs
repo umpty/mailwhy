@@ -155,6 +155,26 @@ fn a_pass_by_a_record_for_everybody_proves_nothing() {
     }
 }
 
+/// What passes only because everybody may send is no reason to loosen the policy for it.
+#[test]
+fn an_open_record_is_no_proof_for_other_records() {
+    for policy in ["v=DMARC1; p=quarantine; aspf=s", "!nxdomain"] {
+        let shown = show(
+            &evil("")
+                .message("orders@shop.example", "orders@news.shop.example")
+                .record(SPF, &["v=spf1 +all"])
+                .record(POLICY, &[policy]),
+        );
+        assert_eq!(
+            (shown.code, &shown.json["fix"]),
+            (Some(1), &Value::Null),
+            "{}",
+            shown.text
+        );
+        assert!(!shown.text.contains("is proven"), "{}", shown.text);
+    }
+}
+
 #[test]
 fn every_sender_record_has_the_condition() {
     for records in [

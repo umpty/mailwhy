@@ -405,6 +405,8 @@ mod tests {
                 "{name}"
             );
             assert!(hop.handed && !hop.delivered, "{name}");
+            let silent = Hop::parse(&format!("from {name} by mx.example"));
+            assert!(silent.handed && !silent.delivered, "{name}");
         }
     }
 

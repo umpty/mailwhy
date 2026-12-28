@@ -114,7 +114,7 @@ pub fn find(message: &Message, given: &Given) -> Route {
     let mut earlier = public(at.map_or(0, |at| at + 1));
     earlier.retain(|&address| Some(address) != border.client);
     let end = at.map_or(0, |at| hops[at].0);
-    let claims = claims(message, end, border.by.as_deref());
+    let claims = claims(message, end, border.by.as_deref().filter(|_| certain));
     let written = message.all("Authentication-Results").count();
     let above = message
         .fields
