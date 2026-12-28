@@ -326,7 +326,7 @@ fn add_fix(lines: &mut Lines, report: &Report, fix: &Fix) {
     if let Some(term) = fix.overrules() {
         lines.add(
             "",
-            &format!("It overrules {term}, which refuses this server now. Keep that term and the server stays refused."),
+            &format!("You refuse this server now with {term}. If that is right, change nothing."),
         );
     }
     if !fix.leaves_out().is_empty() {
