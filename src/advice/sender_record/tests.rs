@@ -156,3 +156,29 @@ fn does_not_pass_the_limit_of_lookups() {
     );
     assert!(run(10).iter().any(|text| text.contains("ip4:192.0.2.1")));
 }
+
+#[test]
+fn no_draft_lets_everybody_send() {
+    for record in [
+        "v=spf1 ipv4:192.0.2.1 +all",
+        "v=spf1 ip4=0.0.0.0/0 -all",
+        "v=spf1 include:x.example all",
+    ] {
+        let zone = format!("* !nxdomain\na.example TXT {record}");
+        let dns = crate::dns::recorded::Recorded::parse(zone.as_bytes()).unwrap();
+        let client = "192.0.2.1".parse().unwrap();
+        let sender = spf::Sender {
+            address: client,
+            helo: "x",
+            local: None,
+            domain: "a.example",
+        };
+        for draft in drafts(&spf::check(&sender, &dns), client, &Border::default(), &dns) {
+            assert!(
+                !spf::allows_everybody("a.example", &draft.text, &dns),
+                "{}",
+                draft.text
+            );
+        }
+    }
+}

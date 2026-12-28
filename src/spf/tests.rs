@@ -251,6 +251,7 @@ fn knows_a_record_that_lets_everybody_send() {
         "?all",
         "ip4:192.0.2.0/24 ip4:192.0.2.0/24 -all",
         "ip4:203.0.0.0/8 -all",
+        "ip4:8.0.0.0/6 ip4:8.0.0.0/6 ip4:8.0.0.0/7 ip4:8.0.0.0/6 -all",
         "ip6:2001:db8::/32 -all",
         "-ip4:0.0.0.0/0 all:x",
         "a:h.example/24 -all",

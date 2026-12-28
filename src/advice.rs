@@ -427,6 +427,7 @@ fn related(author: &str, judged: &Judged) -> Vec<String> {
 fn others(judged: &Judged) -> Vec<String> {
     let mut names: Vec<String> = crate::judge::proven(&judged.spf, &judged.dkim)
         .into_iter()
+        .filter(|proven| proven.by == By::Dkim || !judged.everybody)
         .map(|proven| proven.domain)
         .collect();
     names.sort_unstable();

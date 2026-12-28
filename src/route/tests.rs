@@ -282,3 +282,13 @@ Received: from mail.shop.example (mail.shop.example [192.0.2.10]) (using TLSv1.3
         );
     }
 }
+
+/// Below a line that may be from outside, a stranger can have written results in the name of the
+/// receiver.
+#[test]
+fn results_below_an_uncertain_line_are_not_those_of_the_receiver() {
+    let head = "Received: from evil.example (unknown [172.17.0.1]) by mx.receiver.example\n\
+                Authentication-Results: mx.receiver.example; dmarc=pass";
+    let found = route(head);
+    assert!(found.claims.is_none() && found.not_believed);
+}
