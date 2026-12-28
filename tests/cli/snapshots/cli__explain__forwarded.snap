@@ -8,8 +8,9 @@ SPF       fail      shop.example: by -all
 DKIM      none      the message has no signature
 DMARC     fail      shop.example asks for p=reject
 
-Cause     192.0.2.99 passed the message on, and may not send for shop.example.
-          An earlier step names 192.0.2.10, which may. That step is not proven.
+Cause     The SPF record of shop.example does not allow 192.0.2.99.
+          An earlier step names 192.0.2.10, which it allows. If that step is true, 192.0.2.99 passed
+          the message on.
 Fix       Only if you, or a provider you use, sent this message. If not, it is forged
           and has to fail.
           Sign with DKIM for shop.example: a signature survives forwarding, SPF does not.
