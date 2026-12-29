@@ -1,6 +1,6 @@
 [package]
 name = "mailwhy"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 description = "Reads one received message and shows why it was not trusted, with the DNS record that fixes it"
